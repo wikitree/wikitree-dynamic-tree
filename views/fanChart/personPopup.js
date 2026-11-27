@@ -5,7 +5,7 @@
 
         Currently used in the Super Tree, Fan Chart, Fractal Tree, Ancestor Webs, X Family Tree, FanDoku
         
-        Also used in CC7 Views (Circles View and Table View) and the Ancestor Lines Explorer.
+        Also used in CC7 Views (Circles View and Table View), the Ancestor Lines Explorer and Compact Couples Tree.
         personPopup.addPersonAccessors() and personPopup.ensurePopupContainers() let an app show the popup for a plain
         API person object, and personPopup.enableHoverPopup() shows it when hovering over e.g. a name.
 
@@ -606,7 +606,9 @@ async function popupConnectionDIV(...args) {
         currentConnectionPopupID = 0;
         const pod = document.getElementById("connectionPodDIV");
         if (!pod) return;
-        const reason = $("<div>").text(error?.message || String(error)).html();
+        const reason = $("<div>")
+            .text(error?.message || String(error))
+            .html();
         pod.style.display = "block";
         pod.innerHTML =
             `<div class="popup-box" style="border-color: red">
