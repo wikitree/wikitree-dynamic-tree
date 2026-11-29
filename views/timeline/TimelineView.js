@@ -105,7 +105,7 @@ window.TimelineView = class TimelineView extends View {
                                 var birth = `${x.BirthDate.split("-")[0]}-01-01`;
                             } else if (x.BirthDate.split("-")[2] == "00") {
                                 // Birth Day is not known
-                                var birth = `${x.BirthDate.split("-")[0]}-${x.BirthDate.split("-")[0]}-01`;
+                                var birth = `${x.BirthDate.split("-")[0]}-${x.BirthDate.split("-")[1]}-01`;
                             } else {
                                 // Birth Year, Month, and Day are known
                                 var birth = x.BirthDate;
@@ -124,7 +124,7 @@ window.TimelineView = class TimelineView extends View {
                                 var death = `${x.DeathDate.split("-")[0]}-01-01`;
                             } else if (x.DeathDate.split("-")[2] == "00") {
                                 // Death Day is not known
-                                var death = `${x.DeathDate.split("-")[0]}-${x.DeathDate.split("-")[0]}-01`;
+                                var death = `${x.DeathDate.split("-")[0]}-${x.DeathDate.split("-")[1]}-01`;
                             } else {
                                 //  Death Year, Month, and Day are known
                                 var death = x.DeathDate;
