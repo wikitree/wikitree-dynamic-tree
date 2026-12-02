@@ -2,7 +2,15 @@
 Created By: Azure Robinson (Robinson-27225)
 */
 
-import { entriesFromReach, idOf, markReach, nextFrontier, parentEdges, reachNearby } from "./name_cloud_core.js";
+import {
+    entriesFromReach,
+    idOf,
+    isPrivatePerson,
+    markReach,
+    nextFrontier,
+    parentEdges,
+    reachNearby,
+} from "./name_cloud_core.js";
 
 // WikiTreeAPI is the global from WikiTreeAPI.js; its calls are tagged TA-nameCloud in the API log
 const APP_ID = "nameCloud";
@@ -30,13 +38,24 @@ const KEYS_PER_REQUEST = 200;
 /** CC7 is fetched a page of 1,000 at a time; this many pages (60,000 people) is the most that is read. */
 export const MAX_CC_PAGES = 60;
 
-/** Profiles by id or WikiTree ID, as an array. getPeople answers with an object keyed by id. */
-async function peopleByKeys(keys, fields) {
+/** How many requests are made at once when there are more profiles than one request holds. */
+const REQUESTS_AT_ONCE = 3;
+
+/** Profiles by id or WikiTree ID, as an array. getPeople answers with an object keyed by id. Big lists are asked for in several requests at once. */
+async function peopleByKeys(keys, fields, onBatch = () => {}) {
+    const batches = [];
+    for (let i = 0; i < keys.length; i += KEYS_PER_REQUEST) batches.push(keys.slice(i, i + KEYS_PER_REQUEST));
     const found = [];
-    for (let i = 0; i < keys.length; i += KEYS_PER_REQUEST) {
-        const [, , people] = await WikiTreeAPI.getPeople(APP_ID, keys.slice(i, i + KEYS_PER_REQUEST), fields);
-        found.push(...Object.values(people || {}));
-    }
+    let next = 0;
+    const worker = async () => {
+        while (next < batches.length) {
+            const batch = batches[next++];
+            const [, , people] = await WikiTreeAPI.getPeople(APP_ID, batch, fields);
+            found.push(...Object.values(people || {}));
+            onBatch(found.length);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(REQUESTS_AT_ONCE, batches.length) }, worker));
     return found;
 }
 
@@ -44,31 +63,39 @@ async function peopleByKeys(keys, fields) {
  * The profile's ancestors, a generation at a time. Both kinds of parent are followed: the parents shown on the profile
  * (adoptive ones when marked so) and the birth parents named beside them. Every person comes back marked with how they are
  * connected (see reachFrom), so the page can show biological, adoptive or both without asking again.
- * Returns { entries: [{ person, bio, adopt }], rootId }.
+ * `side` is "both" (the usual), "father" or "mother", for one side of the person's family only.
+ * Returns { entries: [{ person, bio, adopt }], rootId, hidden }, where hidden is how many profiles could not be read (private, or
+ * not given to the viewer, who may need to log in to the Apps).
  */
-export async function fetchAncestors(key, generations, onProgress = () => {}) {
+export async function fetchAncestors(key, generations, onProgress = () => {}, side = "both") {
     const fields = [...PERSON_FIELDS, ...PARENT_FIELDS];
     const [root] = await peopleByKeys([key], fields);
-    if (!root) return { entries: [] };
+    if (!root) return { entries: [], hidden: 0 };
     const rootId = idOf(root);
     const byId = new Map([[rootId, root]]);
     const reach = new Map();
     const seen = new Set([`${rootId}|false`]);
     let frontier = [{ id: rootId, adoptive: false }];
+    let hidden = 0;
+    // for the father's side or the mother's, only that parent of the person is followed, and everyone beyond them
+    const edgesOf = (id) => parentEdges(byId.get(id), id === rootId && side !== "both" ? side : "");
     for (let generation = 0; frontier.length; generation++) {
         markReach(reach, frontier);
-        onProgress(byId.size);
+        // (the count so far, and which generation is being read, of how many)
+        onProgress(byId.size, Math.min(generation + 1, generations), generations);
         if (generation >= generations) break;
         // fetch this generation's parents together, then step out to them
         const wanted = new Set();
-        frontier.forEach(({ id }) => parentEdges(byId.get(id)).forEach((e) => !byId.has(e.id) && wanted.add(e.id)));
+        frontier.forEach(({ id }) => edgesOf(id).forEach((e) => !byId.has(e.id) && wanted.add(e.id)));
         if (wanted.size) {
             const people = await peopleByKeys([...wanted], fields);
             people.forEach((person) => idOf(person) && byId.set(idOf(person), person));
+            // those asked for that did not come back, or came back as a stand-in for a private profile
+            hidden += wanted.size - people.filter((person) => idOf(person) && !isPrivatePerson(person)).length;
         }
-        frontier = nextFrontier(frontier, seen, (id) => parentEdges(byId.get(id)), rootId);
+        frontier = nextFrontier(frontier, seen, edgesOf, rootId);
     }
-    return { entries: entriesFromReach(reach, byId), rootId };
+    return { entries: entriesFromReach(reach, byId), rootId, hidden };
 }
 
 /**
@@ -107,7 +134,12 @@ export async function fetchNearby(key, degrees, onProgress = () => {}) {
     }
     if (!root) return { entries: [], truncated };
     const reach = reachNearby(people, idOf(root), degrees);
-    return { entries: entriesFromReach(reach, byId), truncated, rootId: idOf(root) };
+    return {
+        entries: entriesFromReach(reach, byId),
+        truncated,
+        rootId: idOf(root),
+        hidden: people.filter(isPrivatePerson).length,
+    };
 }
 
 /** WikiTree+ answers a search with the numbers of the profiles found; this is the most that are read for a category or search. */
@@ -117,8 +149,8 @@ const WT_PLUS_SEARCH = "https://plus.wikitree.com/function/WTWebProfileSearch/Pr
 /**
  * Everyone a WikiTree+ query finds (a category, or a search), then each one's profile. WikiTree+ is asked for the profiles'
  * numbers and WikiTree for the people, so what is shown is as current as the API. None of them is "biological" or "adoptive",
- * so each counts as both and the tick boxes make no difference. Returns { entries, truncated, found, limit }, where `truncated`
- * is true when the query found more than `limit` profiles.
+ * so each counts as both and the tick boxes make no difference. Returns { entries, truncated, found, limit, hidden }, where
+ * `truncated` is true when the query found more than `limit` profiles, and `hidden` is how many could not be read.
  */
 export async function fetchGroup(query, onProgress = () => {}) {
     const url = `${WT_PLUS_SEARCH}?Query=${encodeURIComponent(query)}&MaxProfiles=${MAX_GROUP_PROFILES}&PageSize=-1&Format=JSON`;
@@ -128,17 +160,16 @@ export async function fetchGroup(query, onProgress = () => {}) {
     const ids = (answer.profiles || []).slice(0, MAX_GROUP_PROFILES);
     const found = Number(answer.found) || ids.length;
     const byId = new Map();
-    for (let i = 0; i < ids.length; i += KEYS_PER_REQUEST) {
-        const people = await peopleByKeys(ids.slice(i, i + KEYS_PER_REQUEST), PERSON_FIELDS);
-        people.forEach((person) => idOf(person) && byId.set(idOf(person), person));
-        onProgress(byId.size);
-    }
+    // the people are asked for in batches, a few at a time, and the count so far is told as each comes back
+    const people = await peopleByKeys(ids, PERSON_FIELDS, (count) => onProgress(count));
+    people.forEach((person) => idOf(person) && byId.set(idOf(person), person));
     const entries = [...byId.values()].map((person) => ({ person, bio: true, adopt: true }));
-    return { entries, truncated: found > ids.length, found, limit: MAX_GROUP_PROFILES };
+    const hidden = ids.length - [...byId.values()].filter((person) => !isPrivatePerson(person)).length;
+    return { entries, truncated: found > ids.length, found, limit: MAX_GROUP_PROFILES, hidden };
 }
 
 /** Fetch the people for a scope ("ancestors", "cc7", "category" or "search") and an amount (generations or degrees, or the query). */
-export function fetchScope(scope, key, amount, onProgress) {
+export function fetchScope(scope, key, amount, onProgress, { side = "both" } = {}) {
     if (scope === "category" || scope === "search") return fetchGroup(amount, onProgress);
-    return scope === "cc7" ? fetchNearby(key, amount, onProgress) : fetchAncestors(key, amount, onProgress);
+    return scope === "cc7" ? fetchNearby(key, amount, onProgress) : fetchAncestors(key, amount, onProgress, side);
 }

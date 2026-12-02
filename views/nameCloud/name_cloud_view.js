@@ -11,7 +11,26 @@
 import { mountApp } from "./name_cloud_app.js";
 
 /** The options in the address after the view (#name=...&view=namecloud&names=first&scope=cc7&degrees=5). */
-const URL_PARAMS = ["names", "scope", "generations", "degrees", "biological", "adoptive", "fill", "look", "query"];
+const URL_PARAMS = [
+    "names",
+    "scope",
+    "generations",
+    "degrees",
+    "biological",
+    "adoptive",
+    "fill",
+    "look",
+    "query",
+    "twosurnames",
+    "prefixes",
+    "feature",
+    "font",
+    "colours",
+    "trunk",
+    "bannerclear",
+    "bannerscreen",
+    "side",
+];
 
 /** Where the built-in pictures are kept: the folder this script is in. */
 const IMAGES_URL = new URL("./", import.meta.url).href;
@@ -48,6 +67,15 @@ window.NameCloudView = class NameCloudView extends View {
             look: params.look,
             scope: params.scope,
             query: params.query,
+            twosurnames: params.twosurnames,
+            prefixes: params.prefixes,
+            feature: params.feature,
+            font: params.font,
+            colours: params.colours,
+            trunk: asFlag(params.trunk),
+            bannerclear: asFlag(params.bannerclear),
+            bannerscreen: params.bannerscreen,
+            side: params.side,
             generations: parseInt(params.generations, 10),
             degrees: parseInt(params.degrees, 10),
             biological: asFlag(params.biological),

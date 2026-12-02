@@ -5,6 +5,8 @@ of your own. The more people share a name, the bigger it is drawn. Hover a name 
 with places, each a link to the profile), and click a person in the list for a card. Zoom with the scroll wheel, move by
 dragging, or use the buttons. Each oak is different: its shape comes from the starting person, and **Shuffle** grows
 another. **Save as** gives a picture (PNG or JPG; small, medium or large, small being the default) or a PDF.
+A PDF's title and note are real text when they use Western European letters; with other alphabets they are drawn as a picture of the line.
+The names can be reached with the Tab key: a name shows its note when it has focus, Enter opens its list, and Esc closes the list.
 
 Created by Azure Robinson (Robinson-27225).
 
@@ -58,9 +60,10 @@ Shuffle, the names, Reach, zoom, the list and the card, and saving all work in a
 
 **Wide banner (profile background).** Choose **Wide banner (profile background)** under **Shape** and the names fill a wide, short
 picture edge to edge, with no tree shape: the greens of the oak's canopy on a pale green background. **Words** can be the canopy
-greens or one colour, and **Background** is any colour. **Save as** then offers 1,280, 1,920 and 2,560 pixel widths (2,560 by 400
-at the largest, the default). WikiTree has no set size for a background image: it tiles the image like wallpaper behind the top
-of a profile page, mostly showing in the margins either side of the page, so a banner wider than the screen is not repeated. To
+greens or one colour, and **Background** is any colour. **Save as** then offers 1,280, 1,920 and 2,560 pixel widths (2,560 by 300
+at the largest, the default). WikiTree has no set size for a background image: it lays the image from the top left of the page, at its
+own size, behind the header of a profile page, and repeats it, so a banner wider than the screen is not repeated sideways, and only about
+its top 300 pixels are seen. To
 use it, save the picture, upload it to WikiTree, and set it as the background image of your profile (see
 [Help:Background Images](https://www.wikitree.com/wiki/Help:Background_Images)).
 
@@ -78,6 +81,38 @@ them, so a short name can sit inside the O or the D of a long one. A name is tri
 left out, and at most 1,500 names are tried. With a very long list the biggest names are made smaller, so that more of the names
 fit, rather than leaving the rare ones out.
 
+**More…** opens a panel of choices:
+
+- **Two surnames in a field** (surnames only): _Count both_ (the usual: "Blanco Chavez" is Blanco and Chavez), _Count the first only_
+  ("Lubrano dellaVadera" is Lubrano), or _Keep together_ ("Powys-Lybbe" is one surname). "dit" and "alias" only join two surnames, so
+  "Liard dit Brunelle" is Liard and Brunelle.
+- **Prefixes** (van, de, da…): _Keep with the name_ (the usual) or _Leave off_ the linking words, so "da Silva" is Silva and "van der Berg"
+  is Berg. This also takes off a prefix written onto the name, such as DiCaprio, diMartino or D'Angelo (where a capital marks the name).
+  O', Mc, Mac, St, San, Fitz, ap and ben always stay with the name.
+- **Feature a name**: that name is the biggest, in the middle. Start typing to choose from the names in the cloud. The counts stay true.
+- **Font**: tall (the usual), clean, classic serif, handwriting (shown with a capital only at the start of each name, as capitals are hard to
+  read in script) or typewriter. It is the face your computer has; saved pictures and the PDF use the same one.
+- **Colours**: spring greens (the usual), autumn, gold, blossom, blue or greys, for the leaves, the names in them and the ground (not for a
+  picture, whose words take its own colours).
+- **Words on the trunk** (the oak): untick to keep the names in the leaves only.
+
+**Side** (ancestors): both parents (the usual), the father's side, or the mother's side. Only that parent of the person, and everyone beyond
+them, is read.
+
+**Wide banner: keep the middle clear.** On a profile page the header (the white card with your name and photo) covers the middle of a
+background image, so names there are hidden. Tick **Keep the middle clear** and choose the width of the screen the profile will be seen
+on, and the box the header covers is left empty: the names go in the strip above it, the strip below it, and the band either side of it,
+and only as far right as the screen is wide (the picture is cropped there). A dashed box shows the covered part in the preview; it is not in
+the saved picture. The box comes from WikiTree's own style sheet: the image is laid from the top left of the page at its own size, and the
+header is a card with 60 pixels of the image above and below it, about 148 pixels tall, centred in a column that is 1,304 pixels wide on a
+screen 1,400 or more wide (1,124 from 1,200, 944 from 992). The banner is 2,560 by 300 pixels, as little more than that shows. A profile with a
+taller header, such as one with more lines of details, covers a little more of the strip below it.
+
+**Logging in to the Apps.** At the right end of the controls, **Logged out** with an **Apps** button shows whether you are logged in to
+the WikiTree Apps. Click the button to log in (it takes you to WikiTree and back to this page), so that private profiles you are
+allowed to see are included. Once you are in, it says **Logged in as** your WikiTree ID. When some profiles could not be read, the
+note under the picture says how many, and, if you are logged out, to use the Apps button.
+
 **Names that did not fit.** Every name is tried again in any gap, in smaller type, before it is left out. The note under the picture
 says how many were left out: one to three are named in it, and for more there is a **See the list** link, which opens a list of
 them with how many profiles each has. Click one in the list to see its people.
@@ -86,17 +121,26 @@ them with how many profiles each has. Click one in the list to see its people.
 
 The options can be given after the view, so a link opens the cloud as set:
 
-| Option        | Values                                                   | Default     |
-| ------------- | -------------------------------------------------------- | ----------- |
-| `names`       | `surname`, `first`, `middle`, `given`                    | `surname`   |
-| `scope`       | `ancestors`, `cc7`, `category`, `search`                 | `ancestors` |
-| `generations` | 2 to 12                                                  | 8           |
-| `degrees`     | 1 to 10                                                  | 7           |
-| `biological`  | `0` or `1`                                               | `1`         |
-| `adoptive`    | `0` or `1`                                               | `1`         |
-| `fill`        | `0` or `1` (repeat names in small type to fill the gaps) | `0`         |
-| `look`        | `shaded`, `flat`, `outlined`                             | `shaded`    |
-| `query`       | the category or search, for `scope=category` or `search` |             |
+| Option         | Values                                                   | Default     |
+| -------------- | -------------------------------------------------------- | ----------- |
+| `names`        | `surname`, `first`, `middle`, `given`                    | `surname`   |
+| `scope`        | `ancestors`, `cc7`, `category`, `search`                 | `ancestors` |
+| `generations`  | 2 to 12                                                  | 8           |
+| `degrees`      | 1 to 10                                                  | 7           |
+| `biological`   | `0` or `1`                                               | `1`         |
+| `adoptive`     | `0` or `1`                                               | `1`         |
+| `fill`         | `0` or `1` (repeat names in small type to fill the gaps) | `0`         |
+| `look`         | `shaded`, `flat`, `outlined`                             | `shaded`    |
+| `twosurnames`  | `both`, `first`, `together`                              | `both`      |
+| `prefixes`     | `keep`, `drop`                                           | `keep`      |
+| `feature`      | a name to make the biggest                               |             |
+| `font`         | `tall`, `clean`, `classic`, `script`, `typewriter`       | `tall`      |
+| `colours`      | `spring`, `autumn`, `gold`, `blossom`, `blue`, `grey`    | `spring`    |
+| `trunk`        | `0` or `1` (words on the oak's trunk)                    | `1`         |
+| `side`         | `both`, `father`, `mother`                               | `both`      |
+| `bannerclear`  | `0` or `1` (keep the banner's middle clear)              | `0`         |
+| `bannerscreen` | 1280, 1366, 1440, 1536, 1920 or 2560                     | `1920`      |
+| `query`        | the category or search, for `scope=category` or `search` |             |
 
 For example: `#name=Example-42&view=namecloud&names=first&scope=cc7&degrees=5&adoptive=0`
 
@@ -104,8 +148,8 @@ This app was first called Surname Tree, and links made then (`view=surnametree`)
 
 ## Files
 
-| File                     | What it holds                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| File                   | What it holds                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
 | `name_cloud_view.js`   | The view the Tree Apps page uses: `meta()`, `init()`, `close()`, and the options in the address       |
 | `name_cloud_app.js`    | The app: its controls, hover, list, card and saving                                                   |
 | `name_cloud_core.js`   | Names, parent links, who is biological or adoptive, dates, the tree's shape, the word layout, colours |
@@ -113,7 +157,7 @@ This app was first called Surname Tree, and links made then (`view=surnametree`)
 | `name_cloud_svg.js`    | The SVG drawing, and wheel and drag zoom                                                              |
 | `name_cloud_zoom.js`   | Zoom and pan arithmetic                                                                               |
 | `name_cloud_image.js`  | A picture as the shape: cutting out its silhouette, and the colour of each word                       |
-| `images/`                | The WikiTree logo, the WikiTree heart and the oak picture that can be used as the shape               |
+| `images/`              | The WikiTree logo, the WikiTree heart and the oak picture that can be used as the shape               |
 | `name_cloud_list.js`   | The HTML for the list and the card                                                                    |
 | `name_cloud_draw.js`   | Canvas drawing and text measuring (for pictures)                                                      |
 | `name_cloud_export.js` | File types, sizes, drawing at a size, and the PDF writer (no library; one JPEG on one page)           |
