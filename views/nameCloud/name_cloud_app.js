@@ -33,6 +33,7 @@ import {
     unseenNote,
     unseenRows,
     seededRandom,
+    parseWikiTreeId,
 } from "./name_cloud_core.js";
 import { fetchScope } from "./name_cloud_data.js";
 import {
@@ -94,7 +95,16 @@ export function mountApp(container, key, options) {
         scope: startScope,
         amount: {
             ancestors: clampAmount("ancestors", parseInt(options.generations, 10)),
+            descendants: clampAmount("descendants", parseInt(options.generations, 10)),
+            parents: clampAmount("parents", parseInt(options.generations, 10)),
             cc7: clampAmount("cc7", parseInt(options.degrees, 10)),
+        },
+        // for "a child of two parents": the other parent, and if the child was adopted a second couple (as typed)
+        parents: {
+            other: String(options.parent2 || "").trim(),
+            extra: [options.parent3, options.parent4].map((v) => String(v || "").trim()),
+            // whether the second couple are the child's adoptive parents (the usual) or their birth parents
+            kind: pick(String(options.secondset || "").toLowerCase(), ["adoptive", "birth"], "adoptive"),
         },
         kind: kindById(options.names).id,
         biological: options.biological !== false,
@@ -206,6 +216,22 @@ export function mountApp(container, key, options) {
               <option value="mother">Maternal side (mother's)</option>
             </select>
           </label>
+          <span id="ncloudParentsBox" class="ncloud-querybox" hidden>
+            <span>A child of <b id="ncloudParent1"></b> and</span>
+            <input type="text" id="ncloudParent2" size="14" placeholder="Other parent's ID" aria-label="The other parent's WikiTree ID" autocomplete="off" spellcheck="false">
+            <button type="button" id="ncloudAdopted" aria-expanded="false" aria-controls="ncloudExtraParents" title="If the child was adopted, add the other couple">Adopted?</button>
+            <span id="ncloudExtraParents" hidden>
+              <label>The other couple are the child's
+                <select id="ncloudExtraKind">
+                  <option value="adoptive">adoptive parents (the two above are birth parents)</option>
+                  <option value="birth">birth parents (the two above are adoptive parents)</option>
+                </select>
+              </label>
+              <input type="text" id="ncloudParent3" size="14" placeholder="Parent's ID" aria-label="First parent of the other couple" autocomplete="off" spellcheck="false">
+              <input type="text" id="ncloudParent4" size="14" placeholder="Parent's ID" aria-label="Second parent of the other couple" autocomplete="off" spellcheck="false">
+            </span>
+            <button type="button" id="ncloudParentsGo">Draw</button>
+          </span>
           <span id="ncloudQueryBox" class="ncloud-querybox" hidden>
             <input type="text" id="ncloudQuery" size="38" autocomplete="off" spellcheck="false">
             <button type="button" id="ncloudGo">Draw</button>
@@ -342,6 +368,15 @@ export function mountApp(container, key, options) {
             .appendTo(find("#ncloudScope"))
     );
     find("#ncloudQuery").val(state.query);
+    find("#ncloudParent1").text(state.id);
+    find("#ncloudParent2").val(state.parents.other);
+    find("#ncloudParent3").val(state.parents.extra[0]);
+    find("#ncloudParent4").val(state.parents.extra[1]);
+    find("#ncloudExtraKind").val(state.parents.kind);
+    if (state.parents.extra.some(Boolean)) {
+        find("#ncloudExtraParents").prop("hidden", false);
+        find("#ncloudAdopted").attr("aria-expanded", "true");
+    }
     find("#ncloudBio").prop("checked", state.biological);
     find("#ncloudAdopt").prop("checked", state.adoptive);
     find("#ncloudFill").prop("checked", state.fillGaps);
@@ -508,6 +543,7 @@ export function mountApp(container, key, options) {
         // a category or a search has no generations or degrees, and no biological or adoptive family
         find(".ncloud-stepper, .ncloud-show").prop("hidden", !!scope.group);
         find("#ncloudQueryBox").prop("hidden", !scope.group);
+        find("#ncloudParentsBox").prop("hidden", scope.id !== "parents");
         find("#ncloudSideLabel").prop("hidden", scope.id !== "ancestors"); // one side of the family is for ancestors
         find("#ncloudQuery").attr("placeholder", scope.placeholder || "");
     }
@@ -531,6 +567,12 @@ export function mountApp(container, key, options) {
                       what === "category" ? " (the name as on its WikiTree page)" : ", as WikiTree+ would take it"
                   }; private profiles are not counted.`
                 : `Type the ${what === "category" ? "name of a category" : "WikiTree+ search"} above and press Draw.`;
+        }
+        if (state.scope === "parents" && state.raw.missing && state.raw.missing.length) {
+            return `No profile was found for ${state.raw.missing.join(" or ")}. Check the WikiTree ID.`;
+        }
+        if (state.scope === "descendants" && state.biological && state.adoptive) {
+            return "No descendants could be found. This profile may have no children recorded, or they may be private.";
         }
         if (!state.biological) {
             return "No adoptive connections were found for this person in this reach. Tick Biological as well to see the whole family.";
@@ -670,6 +712,17 @@ export function mountApp(container, key, options) {
             scope.id === "ancestors" && state.side !== "both" && state.raw.entries.length <= 1
                 ? ` No ${state.side === "father" ? "father" : "mother"} is recorded for this person, so only they are shown.`
                 : "";
+        const parentsNote =
+            scope.id === "parents" && !state.parents.other && !state.parents.extra.some(Boolean)
+                ? " Only this profile's family is shown. Type the other parent's WikiTree ID above and press Draw."
+                : "";
+        const missing = (state.raw.missing || []).length
+            ? ` No profile was found for ${state.raw.missing.join(" or ")}: check the WikiTree ID.`
+            : "";
+        const noChildren =
+            scope.id === "descendants" && state.raw.entries.length <= 1
+                ? " No children are recorded for this profile (or they are private), so only they are shown."
+                : "";
         const hidden = state.raw.hidden || 0;
         const hiddenText = hidden
             ? ` ${pluralize(hidden, "profile", "profiles")} could not be read: ${
@@ -682,7 +735,7 @@ export function mountApp(container, key, options) {
             ? ` Only the first ${(state.raw.limit || 60000).toLocaleString()} people were read.`
             : "";
         say(
-            `${state.caption}${sideNote}${unseenText}${hiddenText}${cut}${state.shapeNote}${featureNote} Hover a ${kind.noun} to see how many profiles it has, and click it to list them.`
+            `${state.caption}${sideNote}${noChildren}${parentsNote}${missing}${unseenText}${hiddenText}${cut}${state.shapeNote}${featureNote} Hover a ${kind.noun} to see how many profiles it has, and click it to list them.`
         );
         if (left.length > UNSEEN_LISTED) {
             state.unseen = left;
@@ -706,7 +759,9 @@ export function mountApp(container, key, options) {
         const amount = group ? query : state.amount[scope];
         // one side of the family is loaded and kept separately from the whole
         const side = scope === "ancestors" ? state.side : "both";
-        const cacheKey = `${scope}:${amount}:${side}`;
+        // the parents of a child with no profile: who they are goes in the cache key, or a new pair would show the old cloud
+        const parents = scope === "parents" ? parentIds() : null;
+        const cacheKey = `${scope}:${amount}:${side}${parents ? `:${JSON.stringify(parents)}` : ""}`;
         syncControls();
         if (group && !query) {
             // nothing to look for yet
@@ -733,7 +788,7 @@ export function mountApp(container, key, options) {
                             : "Counting names: ";
                         say(`${where}${pluralize(count, "profile", "profiles")} read so far...`);
                     },
-                    { side }
+                    { side, parents }
                 );
                 // keep only the newest few: a big CC7 is tens of thousands of profiles
                 Object.keys(state.loaded)
@@ -756,6 +811,15 @@ export function mountApp(container, key, options) {
         const root = state.raw.entries.find((e) => Number(e.person.Id) === Number(state.raw.rootId));
         state.name = root ? fullName(root.person) : state.name;
         state.id = (root && root.person.Name) || state.id;
+        if (scope === "parents") {
+            // no profile for the child: the cloud is named for the parents
+            const named = (state.raw.roots || []).filter(Boolean);
+            if (named.length) {
+                state.name = `a child of ${named.map((person) => fullName(person)).join(" and ")}`;
+                state.id = named.map((person) => person.Name).join("-and-");
+                find("#ncloudParent1").text(named[0].Name);
+            }
+        }
         refresh();
     }
 
@@ -940,6 +1004,58 @@ export function mountApp(container, key, options) {
     find("#ncloudSense").on("change", (e) => {
         state.sensitivity = Number(e.target.value);
         redraw();
+    });
+
+    /**
+     * The ids typed for a child of two parents: { second: [...], secondKind, other }, read from the boxes. Anything typed that is not
+     * a WikiTree ID is named in `bad`.
+     */
+    function parentIds() {
+        const bad = [];
+        const read = (text) => {
+            const typed = String(text || "").trim();
+            if (!typed) return "";
+            const id = parseWikiTreeId(typed);
+            if (!id) bad.push(typed);
+            return id;
+        };
+        const other = read(state.parents.other);
+        const extra = state.parents.extra.map(read).filter(Boolean);
+        return {
+            first: other ? [other] : [],
+            second: extra,
+            secondKind: state.parents.kind,
+            bad,
+        };
+    }
+    const drawParents = () => {
+        state.parents.other = String(find("#ncloudParent2").val()).trim();
+        state.parents.extra = [find("#ncloudParent3").val(), find("#ncloudParent4").val()].map((v) => String(v).trim());
+        state.parents.kind = find("#ncloudExtraKind").val();
+        const { bad } = parentIds();
+        if (bad.length) {
+            return say(
+                `"${bad.join('" and "')}" is not a WikiTree ID. Use the ID on the profile's page, such as Smith-123.`,
+                true
+            );
+        }
+        closeList();
+        load();
+    };
+    find("#ncloudParentsGo").on("click", drawParents);
+    find("#ncloudParentsBox input").on("keydown", (e) => {
+        if (e.key === "Enter") drawParents();
+    });
+    find("#ncloudExtraKind").on("change", () => {
+        // the choice is read when the cloud is drawn, but an open cloud is changed at once if the ids are already in
+        if (state.parents.extra.some(Boolean)) drawParents();
+    });
+    find("#ncloudAdopted").on("click", () => {
+        const box = find("#ncloudExtraParents");
+        const open = box.prop("hidden");
+        box.prop("hidden", !open);
+        find("#ncloudAdopted").attr("aria-expanded", String(open));
+        if (open) find("#ncloudParent3").trigger("focus");
     });
 
     find("#ncloudScope").on("change", (e) => {

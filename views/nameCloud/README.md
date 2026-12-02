@@ -22,9 +22,17 @@ Cruz, Di Caprio, Mc Kay, Mac Donald, St John, ben David. The prefixes are van, v
 el, al, ten, ter, op, ap, ab, ben, bin, fitz, Mc, Mac, O, St, Saint, San and a few more. "Smith van der Berg" is two surnames, SMITH and VAN
 DER BERG. The words "y", "and", "und" and "et" between two surnames ("Garcia y Lopez") are not names.
 
-**Reach**: **Ancestors** (parents, grandparents and so on, 2 to 12 generations) or **CC7** (everyone connected within 1 to
-10 degrees, where parents, children, siblings and spouses each count as one degree). The **−** and **+** buttons add or
-take away generations or degrees.
+**Reach**: **Ancestors** (parents, grandparents and so on, 2 to 12 generations), **Descendants** (children, grandchildren and so
+on, 1 to 10 generations; a very large family is read a page at a time, and the note under the picture says if it was cut short),
+**A child of two parents**, or **CC7** (everyone connected within 1 to 10 degrees, where parents, children, siblings and spouses
+each count as one degree). The **−** and **+** buttons add or take away generations or degrees.
+
+**A child of two parents** is for a child who has no profile of their own, such as a young niece, nephew or grandchild. Open the
+app on one parent's profile, choose this reach, type the other parent's WikiTree ID (or paste the address of their profile) and
+press **Draw**. The cloud is made from the two families, and the parents are generation 1. The child's own name is not in it,
+because there is no profile to read it from. If the child was adopted, press **Adopted?** and add the IDs of the other couple, and
+say whether they are the child's adoptive parents or birth parents; the Biological and Adoptive boxes then show each family on
+its own.
 
 **A category** or **A WikiTree+ search**: instead of a person's family, the cloud is made from everyone in a WikiTree category
 (type its name, such as `Mayflower Passengers`, or paste the category's address) or everyone a
@@ -124,8 +132,11 @@ The options can be given after the view, so a link opens the cloud as set:
 | Option         | Values                                                   | Default     |
 | -------------- | -------------------------------------------------------- | ----------- |
 | `names`        | `surname`, `first`, `middle`, `given`                    | `surname`   |
-| `scope`        | `ancestors`, `cc7`, `category`, `search`                 | `ancestors` |
-| `generations`  | 2 to 12                                                  | 8           |
+| `scope`        | `ancestors`, `descendants`, `parents`, `cc7`, `category`, `search` | `ancestors` |
+| `generations`  | 2 to 12 (1 to 10 for descendants, 1 to 12 for parents)   | 8           |
+| `parent2`      | the other parent's WikiTree ID, for `scope=parents`      |             |
+| `parent3`, `parent4` | a second couple's IDs, if the child was adopted    |             |
+| `secondset`    | `adoptive` or `birth`: what the second couple are        | `adoptive`  |
 | `degrees`      | 1 to 10                                                  | 7           |
 | `biological`   | `0` or `1`                                               | `1`         |
 | `adoptive`     | `0` or `1`                                               | `1`         |

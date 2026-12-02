@@ -9,7 +9,7 @@ Created By: Azure Robinson (Robinson-27225)
  * The version of the app, shown under the picture and kept in step with the top of CHANGELOG.md. A new feature or choice raises the
  * second number, a fix the third, and a change that stops older links or saved choices working the first.
  */
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 
 export const WIDTH = 1000;
 export const HEIGHT = 880;
@@ -276,6 +276,26 @@ export const SCOPES = [
         start: 8,
     },
     {
+        id: "descendants",
+        name: "Descendants",
+        hint: "children, grandchildren and so on, forward through the generations",
+        unit: "generation",
+        units: "generations",
+        min: 1,
+        max: 10,
+        start: 4,
+    },
+    {
+        id: "parents",
+        name: "A child of two parents",
+        hint: "for a child with no profile of their own: this profile is one parent, and you give the other parent's WikiTree ID",
+        unit: "generation",
+        units: "generations",
+        min: 1,
+        max: 12,
+        start: 8,
+    },
+    {
         id: "cc7",
         name: "CC7 (everyone nearby)",
         hint: "everyone connected within a number of degrees: parents, children, siblings and spouses each count as one",
@@ -490,6 +510,66 @@ export function entriesFromReach(reach, byId) {
         if (person) entries.push({ person, bio: mark.bio, adopt: mark.adopt });
     });
     return entries;
+}
+
+/**
+ * Everyone who comes from the root, down through `generations` generations, from a list of profiles that already holds them
+ * all (the API's descendants answer). A child is linked to each parent they name; the link is an adoptive one when that parent
+ * is marked non-biological for them. Searched with reachFrom, so a child adopted by the root, or by a descendant, is marked as
+ * adoptive family. Returns Map id -> { bio, adopt }.
+ */
+export function reachDescendants(people, rootId, generations) {
+    const children = new Map(); // parent id -> [{ id: child id, adoptive }]
+    people.forEach((person) => {
+        const id = idOf(person);
+        if (!id) return;
+        parentEdges(person).forEach((edge) => {
+            if (!children.has(edge.id)) children.set(edge.id, []);
+            children.get(edge.id).push({ id, adoptive: edge.adoptive });
+        });
+    });
+    return reachFrom(rootId, generations, (id) => children.get(id) || []);
+}
+
+/**
+ * One WikiTree ID (or profile number) from what a member typed or pasted: "Smith-123", "smith-123 ", "Van der Berg-4",
+ * or a whole address such as https://www.wikitree.com/wiki/Smith-123?x=1. Returns "" when it is not one.
+ */
+export function parseWikiTreeId(text) {
+    let value = String(text ?? "").trim();
+    const inAddress = value.match(/\/wiki\/([^/?#\s]+)/i);
+    if (inAddress) {
+        try {
+            value = decodeURIComponent(inAddress[1]);
+        } catch (e) {
+            value = inAddress[1];
+        }
+    }
+    value = value.replace(/\s+/g, "_");
+    // the first letter is capital in a WikiTree ID; the number after the hyphen is what makes it one
+    return /^[^\s/?#]+-\d+$/.test(value) || /^\d+$/.test(value)
+        ? value.replace(/^./, (c) => c.toLocaleUpperCase())
+        : "";
+}
+
+/**
+ * Put several lists of entries ({ person, bio, adopt }) together as one, once for each person: someone who is in more than one
+ * list (a common ancestor of two parents) is marked with every kind of connection any of the lists gave.
+ */
+export function mergeEntries(lists) {
+    const merged = new Map();
+    lists.forEach((list) =>
+        (list || []).forEach((entry) => {
+            const id = idOf(entry.person);
+            const have = id && merged.get(id);
+            if (have) {
+                have.bio = have.bio || entry.bio;
+                have.adopt = have.adopt || entry.adopt;
+            } else if (id) merged.set(id, { person: entry.person, bio: !!entry.bio, adopt: !!entry.adopt });
+            else merged.set(Symbol("stand-in"), { person: entry.person, bio: !!entry.bio, adopt: !!entry.adopt });
+        })
+    );
+    return [...merged.values()];
 }
 
 /** The entries to show for the Biological and Adoptive tick boxes. */

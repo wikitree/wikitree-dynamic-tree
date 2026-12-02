@@ -30,6 +30,10 @@ const URL_PARAMS = [
     "bannerclear",
     "bannerscreen",
     "side",
+    "parent2",
+    "parent3",
+    "parent4",
+    "secondset",
 ];
 
 /** Where the built-in pictures are kept: the folder this script is in. */
@@ -48,7 +52,8 @@ window.NameCloudView = class NameCloudView extends View {
         return {
             title: "Name Cloud",
             description:
-                "A word cloud of the surnames (or first or middle names) of this person's ancestors or CC7, with " +
+                "A word cloud of the surnames (or first or middle names) of this person's ancestors, descendants or CC7, " +
+                "or of a child with no profile and two parents, with " +
                 "biological relatives, adoptive ones or both, or of everyone in a category or a WikiTree+ search, in " +
                 "the shape of an oak, a heart or a picture of your own. Hover a name to see how many profiles have it, " +
                 "click it to list them.",
@@ -76,6 +81,10 @@ window.NameCloudView = class NameCloudView extends View {
             bannerclear: asFlag(params.bannerclear),
             bannerscreen: params.bannerscreen,
             side: params.side,
+            parent2: params.parent2,
+            parent3: params.parent3,
+            parent4: params.parent4,
+            secondset: params.secondset,
             generations: parseInt(params.generations, 10),
             degrees: parseInt(params.degrees, 10),
             biological: asFlag(params.biological),

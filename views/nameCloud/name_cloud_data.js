@@ -7,8 +7,10 @@ import {
     idOf,
     isPrivatePerson,
     markReach,
+    mergeEntries,
     nextFrontier,
     parentEdges,
+    reachDescendants,
     reachNearby,
 } from "./name_cloud_core.js";
 
@@ -99,12 +101,10 @@ export async function fetchAncestors(key, generations, onProgress = () => {}, si
 }
 
 /**
- * Everyone within `degrees` of the profile (its CC7 when degrees is 7), read a page at a time, with what is needed to tell
- * birth links from adoptive ones. `onProgress(count)` is told how many people have been read so far, because a big CC7 takes
- * a while. Returns { entries: [{ person, bio, adopt }], truncated, rootId }.
+ * The profiles the API relates to `key` (everyone within some degrees, or the descendants), read a page at a time. `relation` is
+ * the API's own choice, { nuclear: 7 } or { descendants: 4 }. Returns { people, truncated }, the root among them when the API gave it.
  */
-export async function fetchNearby(key, degrees, onProgress = () => {}) {
-    const fields = [...PERSON_FIELDS, ...PARENT_FIELDS, "Spouses"];
+async function readRelatives(key, fields, relation, onProgress) {
     const byId = new Map();
     let truncated = false;
     for (let page = 0, more = true; more; page++) {
@@ -113,7 +113,7 @@ export async function fetchNearby(key, degrees, onProgress = () => {}) {
             break;
         }
         const [status, , found] = await WikiTreeAPI.getPeople(APP_ID, key, fields, {
-            nuclear: degrees,
+            ...relation,
             start: page * 1000,
             limit: 1000,
         });
@@ -132,6 +132,17 @@ export async function fetchNearby(key, degrees, onProgress = () => {}) {
             people.push(root);
         }
     }
+    return { people, byId, root, truncated };
+}
+
+/**
+ * Everyone within `degrees` of the profile (its CC7 when degrees is 7), read a page at a time, with what is needed to tell
+ * birth links from adoptive ones. `onProgress(count)` is told how many people have been read so far, because a big CC7 takes
+ * a while. Returns { entries: [{ person, bio, adopt }], truncated, rootId }.
+ */
+export async function fetchNearby(key, degrees, onProgress = () => {}) {
+    const fields = [...PERSON_FIELDS, ...PARENT_FIELDS, "Spouses"];
+    const { people, byId, root, truncated } = await readRelatives(key, fields, { nuclear: degrees }, onProgress);
     if (!root) return { entries: [], truncated };
     const reach = reachNearby(people, idOf(root), degrees);
     return {
@@ -140,6 +151,75 @@ export async function fetchNearby(key, degrees, onProgress = () => {}) {
         rootId: idOf(root),
         hidden: people.filter(isPrivatePerson).length,
     };
+}
+
+/**
+ * The profile and everyone who comes from them, down `generations` generations. Read a page at a time like a CC7, because a big
+ * family is many profiles. Each person is marked biological or adoptive by the path down to them (see reachDescendants).
+ * Returns { entries: [{ person, bio, adopt }], truncated, rootId, hidden }.
+ */
+export async function fetchDescendants(key, generations, onProgress = () => {}) {
+    const fields = [...PERSON_FIELDS, ...PARENT_FIELDS];
+    const { people, byId, root, truncated } = await readRelatives(
+        key,
+        fields,
+        { descendants: generations },
+        onProgress
+    );
+    if (!root) return { entries: [], truncated };
+    const reach = reachDescendants(people, idOf(root), generations);
+    return {
+        entries: entriesFromReach(reach, byId),
+        truncated,
+        rootId: idOf(root),
+        hidden: people.filter(isPrivatePerson).length,
+    };
+}
+
+/**
+ * The ancestors of a child who has no profile, from the profiles of their parents. `parents` is { first: [ids], second: [ids],
+ * secondKind } : the ids of the first couple (the starting profile and the other parent), optionally the ids of a second couple,
+ * and whether that second couple are the child's "adoptive" or "birth" parents (the first couple are then the other kind).
+ * `generations` counts from the child, so the parents are generation 1 and their own ancestors fill the rest.
+ * Returns { entries, rootId: 0, hidden, missing, roots }, where `missing` lists the ids that no profile was found for and `roots`
+ * the parents' profiles in the order given. Every adoptive parent and everyone beyond them is marked adoptive.
+ */
+export async function fetchChildOf(parents, generations, onProgress = () => {}) {
+    const firstKind = parents.secondKind === "birth" ? "adoptive" : "birth";
+    const secondKind = firstKind === "birth" ? "adoptive" : "birth";
+    const asked = [
+        ...(parents.first || []).map((key) => ({ key, kind: firstKind })),
+        ...(parents.second || []).map((key) => ({ key, kind: secondKind })),
+    ];
+    const lists = [];
+    const roots = [];
+    const missing = [];
+    let hidden = 0;
+    let done = 0;
+    for (const { key, kind } of asked) {
+        // a parent is generation 1, so their ancestors are read for one generation fewer
+        const found = await fetchAncestors(
+            key,
+            generations - 1,
+            (count, generation, total) => onProgress(done + count, generation, total),
+            "both"
+        );
+        if (!found.entries.length) {
+            missing.push(key);
+            continue;
+        }
+        done += found.entries.length;
+        hidden += found.hidden || 0;
+        const root = found.entries.find((e) => idOf(e.person) === found.rootId);
+        if (root) roots.push(root.person);
+        // an adoptive parent's whole family is adoptive family; a birth parent's family keeps the kinds it has
+        lists.push(
+            kind === "adoptive"
+                ? found.entries.map((e) => ({ person: e.person, bio: false, adopt: true }))
+                : found.entries
+        );
+    }
+    return { entries: mergeEntries(lists), rootId: 0, hidden, missing, roots };
 }
 
 /** WikiTree+ answers a search with the numbers of the profiles found; this is the most that are read for a category or search. */
@@ -168,8 +248,20 @@ export async function fetchGroup(query, onProgress = () => {}) {
     return { entries, truncated: found > ids.length, found, limit: MAX_GROUP_PROFILES, hidden };
 }
 
-/** Fetch the people for a scope ("ancestors", "cc7", "category" or "search") and an amount (generations or degrees, or the query). */
-export function fetchScope(scope, key, amount, onProgress, { side = "both" } = {}) {
+/**
+ * Fetch the people for a scope ("ancestors", "descendants", "parents", "cc7", "category" or "search") and an amount (generations
+ * or degrees, or the query). `parents` goes with the "parents" scope (see fetchChildOf).
+ */
+export function fetchScope(scope, key, amount, onProgress, { side = "both", parents = null } = {}) {
     if (scope === "category" || scope === "search") return fetchGroup(amount, onProgress);
-    return scope === "cc7" ? fetchNearby(key, amount, onProgress) : fetchAncestors(key, amount, onProgress, side);
+    if (scope === "cc7") return fetchNearby(key, amount, onProgress);
+    if (scope === "descendants") return fetchDescendants(key, amount, onProgress);
+    if (scope === "parents") {
+        return fetchChildOf(
+            { ...(parents || {}), first: [key, ...((parents && parents.first) || [])] },
+            amount,
+            onProgress
+        );
+    }
+    return fetchAncestors(key, amount, onProgress, side);
 }
