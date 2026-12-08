@@ -105,7 +105,7 @@ window.TimelineView = class TimelineView extends View {
                                 var birth = `${x.BirthDate.split("-")[0]}-01-01`;
                             } else if (x.BirthDate.split("-")[2] == "00") {
                                 // Birth Day is not known
-                                var birth = `${x.BirthDate.split("-")[0]}-${x.BirthDate.split("-")[0]}-01`;
+                                var birth = `${x.BirthDate.split("-")[0]}-${x.BirthDate.split("-")[1]}-01`;
                             } else {
                                 // Birth Year, Month, and Day are known
                                 var birth = x.BirthDate;
@@ -124,7 +124,7 @@ window.TimelineView = class TimelineView extends View {
                                 var death = `${x.DeathDate.split("-")[0]}-01-01`;
                             } else if (x.DeathDate.split("-")[2] == "00") {
                                 // Death Day is not known
-                                var death = `${x.DeathDate.split("-")[0]}-${x.DeathDate.split("-")[0]}-01`;
+                                var death = `${x.DeathDate.split("-")[0]}-${x.DeathDate.split("-")[1]}-01`;
                             } else {
                                 //  Death Year, Month, and Day are known
                                 var death = x.DeathDate;
@@ -224,15 +224,15 @@ window.TimelineView = class TimelineView extends View {
                                 group: z,
                             });
                         } else {
-                            var birth = x.BirthDate;
-                            var death = x.DeathDate;
+                            var birth = x.BirthDate || `${parseInt(x.BirthDateDecade)}-01-01`;
+                            var death = x.DeathDate || `${parseInt(x.DeathDateDecade)}-01-01`;
+                            var birthLabel = x.BirthDate ? birth.split("-")[0] : x.BirthDateDecade;
+                            var deathLabel = x.DeathDate ? death.split("-")[0] : x.DeathDateDecade;
                             list.push({
                                 id: x.Name,
-                                content: `${relation}${x.ShortName} (b. ${birth.split("-")[0]}; d. ${
-                                    death.split("-")[0]
-                                })`,
+                                content: `${relation}${x.ShortName} (b. ${birthLabel}; d. ${deathLabel})`,
                                 start: birth,
-                                end: death,
+                                end: birth == death ? undefined : death,
                                 className: color,
                                 group: z,
                             });
@@ -242,11 +242,16 @@ window.TimelineView = class TimelineView extends View {
                          * reformat this to be "today" on the timeline.
                          * BirthDate needs to be checked.
                          */
+                        var decade = parseInt(x.BirthDateDecade);
+                        if (!x.BirthDate && isNaN(decade)) {
+                            return;
+                        }
                         var death = new Date().toISOString().split("T")[0];
-                        var birth = x.BirthDate;
+                        var birth = x.BirthDate || `${decade}-01-01`;
+                        var birthLabel = x.BirthDate ? birth.split("-")[0] : x.BirthDateDecade;
                         list.push({
                             id: x.Name,
-                            content: `${relation}${x.ShortName} (b. ${birth.split("-")[0]})`,
+                            content: `${relation}${x.ShortName} (b. ${birthLabel})`,
                             start: birth,
                             end: death,
                             className: color,
