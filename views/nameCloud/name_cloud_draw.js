@@ -22,10 +22,46 @@ import {
     frameOf,
 } from "./name_cloud_core.js";
 
-/** A tall, narrow, heavy face, like the capitals on a tree-shaped word cloud. Whatever is installed first is used. */
-export const TREE_FONT = '"Roboto Condensed", "Arial Narrow", Oswald, Impact, Haettenschweiler, sans-serif';
-
-export const treeFont = (size) => `bold ${size}px ${TREE_FONT}`;
+/**
+ * The fonts to choose from. Each is a list of faces: whatever is installed first is used, so a script face is the one that the
+ * member's computer has. A face with caps: false is shown with a capital letter only at the start of each name ("Smith", not
+ * "SMITH"), as capitals are hard to read in script.
+ */
+export const FONTS = [
+    {
+        id: "tall",
+        name: "Tall (the usual)",
+        family: '"Roboto Condensed", "Arial Narrow", Oswald, Impact, Haettenschweiler, sans-serif',
+        weight: "bold",
+        caps: true,
+    },
+    { id: "clean", name: "Clean", family: "Arial, Helvetica, sans-serif", weight: "bold", caps: true },
+    { id: "classic", name: "Classic serif", family: 'Georgia, "Times New Roman", serif', weight: "bold", caps: true },
+    {
+        id: "script",
+        name: "Handwriting",
+        family: '"Segoe Script", "Bradley Hand", "Snell Roundhand", "Brush Script MT", "Lucida Handwriting", cursive',
+        weight: "bold",
+        caps: false,
+    },
+    { id: "typewriter", name: "Typewriter", family: '"Courier New", Courier, monospace', weight: "bold", caps: true },
+];
+export const fontById = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
+let currentFont = FONTS[0];
+/** Choose the font that the words are measured, placed and drawn in (the SVG, the saved pictures and the PDF all use it). */
+export const setFont = (id) => {
+    currentFont = fontById(id);
+};
+export const treeFontFamily = () => currentFont.family;
+export const treeFontWeight = () => currentFont.weight;
+export const treeFont = (size) => `${currentFont.weight} ${size}px ${currentFont.family}`;
+/** A name as it is drawn in the font now chosen: as it is, or with only its first letters capital. */
+export const showText = (text) =>
+    currentFont.caps
+        ? text
+        : String(text)
+              .toLocaleLowerCase()
+              .replace(/(^|[\s'\u2019-])(\p{L})/gu, (m, before, letter) => before + letter.toLocaleUpperCase());
 
 /** A function that measures the width of a word in the tree's font, for the layout. */
 let inkCanvas = null;
@@ -42,7 +78,7 @@ export function inkOffsets(text, size, angle, pad) {
         const canvas = inkCanvas || (inkCanvas = document.createElement("canvas"));
         const g = canvas.getContext("2d", { willReadFrequently: true });
         g.font = treeFont(size * scale);
-        const width = g.measureText(text).width;
+        const width = g.measureText(showText(text)).width;
         const half = Math.ceil(Math.hypot(width, size * scale) / 2 + (pad + CELL) * scale) + 2;
         const side = half * 2;
         canvas.width = side; // (this also clears it)
@@ -53,7 +89,7 @@ export function inkOffsets(text, size, angle, pad) {
         g.fillStyle = "#000";
         g.translate(half, half);
         g.rotate((angle * Math.PI) / 180);
-        g.fillText(text, 0, size * scale * 0.04);
+        g.fillText(showText(text), 0, size * scale * 0.04);
         const { data } = g.getImageData(0, 0, side, side);
         // how much ink there is in any rectangle, from a running total
         const across = side + 1;
@@ -90,7 +126,7 @@ export function makeMeasure() {
     const g = document.createElement("canvas").getContext("2d");
     return (text, size) => {
         g.font = treeFont(size);
-        return g.measureText(text).width;
+        return g.measureText(showText(text)).width;
     };
 }
 
@@ -312,7 +348,7 @@ export function drawTree(canvas, items, scale = 2, tree = buildTree(1)) {
         g.rotate((item.angle * Math.PI) / 180);
         g.font = treeFont(item.size);
         g.fillStyle = colorFor(item, look);
-        g.fillText(item.text, 0, item.size * 0.04);
+        g.fillText(showText(item.text), 0, item.size * 0.04);
         g.restore();
     });
 }
