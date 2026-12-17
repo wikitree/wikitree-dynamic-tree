@@ -340,10 +340,14 @@ div.cc7Table .timelineTable td {
 .cc7Table #peopleTable td.number {
   text-align: center;
 }
+/* The header is kept in view while scrolling by PeopleTable.updateStickyHeader() */
 .cc7Table #peopleTable thead {
-  position: sticky;
-  top: 0;
+  position: relative;
+  z-index: 2;
   background: white;
+}
+.cc7Table #peopleTable thead.stuck {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .cc7Table #peopleTable td.diedYoung {
   padding: 0;
