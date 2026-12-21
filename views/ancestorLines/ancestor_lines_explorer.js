@@ -705,11 +705,35 @@ export class AncestorLinesExplorer {
         AncestorLinesExplorer.clearDisplay();
         Utils.showShakingTree("controlBlock");
         const nrGenerations = $("#generation").val();
-        const theRoot = await AncestorLinesExplorer.retrieveAncestorsFromWT(wtId, nrGenerations);
-        Utils.hideShakingTree();
+        let theRoot;
+        try {
+            theRoot = await AncestorLinesExplorer.retrieveAncestorsFromWT(wtId, nrGenerations);
+        } catch (error) {
+            console.error("Failed to retrieve ancestors from WikiTree:", error);
+            // Don't leave a partially loaded tree behind
+            AncestorTree.clear();
+            AncestorLinesExplorer.showLoadError(error);
+            return;
+        } finally {
+            Utils.hideShakingTree();
+        }
         if (theRoot) {
             AncestorLinesExplorer.findPathsAndDrawTree(event);
         }
+    }
+
+    static showLoadError(error) {
+        // fetch() rejects with a TypeError when the request could not be completed at all
+        // (e.g. connection reset, server unreachable, or the user is offline)
+        const reason =
+            error instanceof TypeError
+                ? `Could not connect to the WikiTree server (${error.message}). The connection may have been interrupted or you may be offline.`
+                : `${error?.message || error}`;
+        wtViewRegistry.showError(`Unable to retrieve ancestors from WikiTree. ${reason}`);
+        $("<button>", { type: "button", class: "small button", text: "Try again" })
+            .css("margin-left", "1em")
+            .on("click", () => $("#getAncestorsButton").trigger("click"))
+            .appendTo(wtViewRegistry.WT_STATUS);
     }
 
     static findPathsAndDrawTree(event) {
