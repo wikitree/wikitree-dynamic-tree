@@ -1,4 +1,4 @@
-import { fullName } from "./countryModel.js";
+import { personLabel } from "./countryModel.js";
 
 export const FIT_VIEW = Object.freeze({ scale: 1, x: 0, y: 0 });
 
@@ -41,26 +41,38 @@ export function parentComparison(model) {
         .map((country) => ({ country, paternal: paternal[country] || 0, maternal: maternal[country] || 0 }));
 }
 
-export function reviewBirthplaces(slots, grouping) {
+// Apportion hundredths by largest remainder so even half-way ties total exactly 100%.
+export function formatEvidence({ recorded, inferred, unresolved }) {
+    const shares = [recorded, inferred, unresolved].map((value) => value * 10000);
+    const units = shares.map(Math.floor);
+    const remaining = 10000 - units.reduce((sum, value) => sum + value, 0);
+    const order = [0, 1, 2].sort((a, b) => shares[b] - units[b] - (shares[a] - units[a]));
+    for (const index of order.slice(0, remaining)) units[index]++;
+    return ["Recorded", "Inferred", "Unresolved"].map((label, i) => `${label} ${units[i] / 100}%`).join(" · ");
+}
+
+export function reviewBirthplaces(slots, grouping, names = "full") {
     const rows = new Map();
     for (const node of slots.values()) {
         if (!node.person || node.base.missing) continue;
         const country = node.base.country;
-        const reason = ["Other", "Unknown"].includes(country)
-            ? "Country not recognised"
-            : country === "UK"
-              ? "UK country unspecified"
-              : grouping !== "country" && node.displayGroup === "Other"
-                ? "Geographic group not assigned"
-                : "";
+        const reason =
+            node.base.reviewReason ||
+            (["Other", "Unknown"].includes(country)
+                ? "Country not recognised"
+                : country === "UK"
+                  ? "UK country unspecified"
+                  : grouping !== "country" && node.displayGroup === "Other"
+                    ? "Geographic group not assigned"
+                    : "");
         if (!reason) continue;
         const key = node.person.Id || node.person.Name || `slot-${node.slot}`;
         if (rows.has(key)) {
             rows.get(key).occurrences++;
         } else {
             rows.set(key, {
-                name: fullName(node.person),
-                profile: node.person.Name || "",
+                name: names === "off" ? `Ancestor #${node.slot}` : personLabel(node.person, names),
+                profile: names === "full" ? node.person.Name || "" : "",
                 location: node.base.birthLocation,
                 reason,
                 occurrences: 1,

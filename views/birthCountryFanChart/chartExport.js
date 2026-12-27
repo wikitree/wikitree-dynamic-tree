@@ -53,7 +53,16 @@ export function chartMarkupForExport(chart) {
 }
 
 // chartMarkup is trusted, serialised SVG produced by our renderer; all profile/legend text is escaped.
-export function createChartExport({ chartMarkup, title, years, metadata, legend, inferred, scope = "the whole tree" }) {
+export function createChartExport({
+    chartMarkup,
+    title,
+    years,
+    metadata,
+    legend,
+    inferred,
+    evidence = "",
+    scope = "the whole tree",
+}) {
     const width = 1600;
     const titleLines = lines(title, 65);
     const chartY = 114 + 40 * (titleLines.length - 1);
@@ -77,7 +86,7 @@ ${titleLines.map((line, i) => text(48, 56 + i * 40, line, 'font-size="34" font-w
 ${text(48, chartY - 32, [years, metadata].filter(Boolean).join(" · "), 'font-size="18" fill="#68768a"')}
 <svg x="0" y="${chartY}" width="1600" height="870" viewBox="0 0 1600 870">${chartMarkup}</svg>
 ${items.join("")}
-${text(48, height - 24, `WikiTree · Fan Chart: Birth Country${inferred ? " · Dashed outlines: inferred birthplace" : ""}`, 'font-size="15" fill="#68768a"')}
+${text(48, height - 24, `WikiTree · Fan Chart: Birth Country${evidence ? ` · ${evidence}` : ""}${inferred ? " · Dashed outlines: inferred birthplace" : ""}`, 'font-size="15" fill="#68768a"')}
 </svg>`;
     return { svg, width, height };
 }

@@ -4,7 +4,15 @@ import { readFile } from "node:fs/promises";
 import { countries as catalogue } from "../../oneNameTrees/location_data.js";
 import { GEOGRAPHIC_REGIONS } from "../geographyData.js";
 import { buildCountryModel, normaliseCountry } from "../countryModel.js";
-import { flagCountry, flagDefinition, flagImage, loadFlags, sectorFlag } from "../countryFlags.js";
+import {
+    flagCountry,
+    flagDefinition,
+    flagImage,
+    loadFlags,
+    sectorFlag,
+    historicalFlagLabel,
+    needsFlag,
+} from "../countryFlags.js";
 
 test("flags use only bundled assets, deduplicate countries and leave unknowns unassigned", async (t) => {
     const requested = [];
@@ -90,7 +98,7 @@ test("every modern country and geographic label resolves to a bundled SVG", asyn
         const svg = Buffer.from(image.split(",")[1], "base64").toString();
         assert.ok(svg.includes(`id="flag-icons-${code}"`), name);
     }
-    for (const place of ["Prussia", "Unknown", "Other"]) assert.equal(flagImage(place), undefined);
+    for (const place of ["Unmapped historical place", "Unknown", "Other"]) assert.equal(flagImage(place), undefined);
 });
 
 test("UK-only flags preserve unresolved shares and specific branch inferences", () => {
@@ -101,8 +109,54 @@ test("UK-only flags preserve unresolved shares and specific branch inferences", 
     const known = buildCountryModel(
         { 1: { BirthLocation: "Edinburgh, Scotland", Father: 2 }, 2: { BirthLocation: "UK" } },
         1,
-        1
+        1,
+        false,
+        "country",
+        true
     );
     assert.equal(flagCountry(known.slots.get(2)), "Scotland");
     assert.equal(known.overallMix.Scotland, 0.5);
+});
+
+test("historical markers for Stuart-1 use distinct local assets except for the shared Schwarzburg flag", async (t) => {
+    const cases = [
+        ["Brandenburg,Prussia", "Prussia", "prussia"],
+        ["Bar-le-Duc, Duché de Bar, Saint-Empire Romain Germanique", "Holy Roman Empire", "empire"],
+        ["Weimar, Langrafschaft Thüringen, Heiliges Römisches Reich", "Holy Roman Empire", "empire"],
+        ["Bremen", "Bremen", "bremen"],
+        ["Pomerania", "Pomerania", "pomerania"],
+        ["Oldenburg, Saxony", "Saxony", "saxony"],
+        ["Celje, Slovenia, Yugoslavia", "Yugoslavia", "yugoslavia"],
+        ["Schloss Blankenburg, Schwarzburg-Rudolstadt, Thuringia", "Schwarzburg-Rudolstadt", "schwarzburg"],
+        ["Arnstadt, Schwarzburg-Sondershausen, Thuringia", "Schwarzburg-Sondershausen", "schwarzburg"],
+        ["Prague Castle, Prague, Kingdom of Bohemia", "Kingdom of Bohemia", "bohemia"],
+        ["Kingdom of Naples", "Kingdom of Naples", "naples"],
+        ["Oldenburg", "Oldenburg", "oldenburg"],
+    ];
+    const requested = [];
+    t.mock.method(globalThis, "fetch", async (url) => {
+        requested.push(url.href);
+        return { ok: true, text: () => readFile(url, "utf8") };
+    });
+    const names = cases.map(([input]) => normaliseCountry(input).country);
+    assert.equal(needsFlag("Prussia"), true);
+    assert.equal(needsFlag("Unknown"), false);
+    assert.equal(needsFlag("Other"), false);
+    assert.equal(await loadFlags(names), true);
+    assert.equal(requested.length, 10);
+    assert.equal(new Set(requested).size, 10);
+    for (const [input, name, file] of cases) {
+        assert.equal(normaliseCountry(input).country, name);
+        assert.ok(historicalFlagLabel(name), name);
+        assert.equal(needsFlag(name), false);
+        const svg = await readFile(new URL("../flags/hist-" + file + ".svg", import.meta.url), "utf8");
+        const expected = svg.replace("<svg ", '<svg preserveAspectRatio="none" ');
+        assert.equal(Buffer.from(flagImage(name).split(",")[1], "base64").toString(), expected);
+        assert.match(flagDefinition(name), new RegExp('id="bcfc-flag-hist-' + file + '"'));
+        assert.match(sectorFlag(name, 25, 800, 790, 400, 520, 258, 270), new RegExp("#bcfc-flag-hist-" + file + '"'));
+    }
+    assert.equal(historicalFlagLabel("Scotland"), "");
+    assert.equal(historicalFlagLabel("Unknown"), "");
+    assert.equal(await loadFlags(names), false);
+    assert.equal(requested.length, 10);
 });

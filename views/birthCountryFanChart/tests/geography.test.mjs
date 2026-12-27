@@ -107,7 +107,7 @@ test("grouping preserves inference provenance and every branch totals 100%", () 
     for (const mode of ["country", "continent", "region"])
         for (const depth of [4, 7, 8])
             for (const infer of [false, true]) {
-                const model = buildCountryModel(fixture, 1, depth, infer, mode);
+                const model = buildCountryModel(fixture, 1, depth, infer, mode, true);
                 assert.equal(model.slots.get(5).displayCountry, "Ireland");
                 assert.equal(model.slots.get(5).provenance, "inferred");
                 assert.equal(

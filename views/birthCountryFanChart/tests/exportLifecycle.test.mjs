@@ -133,3 +133,59 @@ test("failed PNG conversion reports the error and unlocks export controls", asyn
     assert.equal(h.buttons[0].disabled, false);
     assert.deepEqual(h.downloads, []);
 });
+
+test("focused export and branch heading respect the label mode", async (t) => {
+    const { view } = harness(t);
+    const node = { slot: 2, person: { Id: -1, BirthNamePrivate: "Fictional Parent", LastNameAtBirth: "Parent" } };
+    view.focusSlot = 2;
+    view.slots.set(2, node);
+    view.model.branchMix = () => ({});
+    let image;
+    globalThis.URL.createObjectURL = (blob) => {
+        image = blob;
+        return "blob:2";
+    };
+    for (const [mode, expected] of [
+        ["off", "Ancestor #2"],
+        ["surname", "Parent"],
+        ["full", "Fictional Parent"],
+    ]) {
+        view.settings.names = mode;
+        assert.equal(view._branchName(node), expected);
+        await view._exportChart("svg");
+        const svg = await image.text();
+        assert.ok(svg.includes("Branch: " + expected));
+        if (mode !== "full") assert.ok(!svg.includes("Fictional"));
+        if (mode === "off") assert.ok(!svg.includes("Parent"));
+    }
+});
+
+test("restricted modes remove root identifiers, life dates and identifying filenames from downloads", async (t) => {
+    const h = harness(t);
+    h.view._personById = () => ({
+        Name: "Sample-999",
+        BirthName: "Fictional Sample",
+        LastNameAtBirth: "Sample",
+        BirthDate: "1912-12-12",
+        DeathDate: "1998-11-01",
+    });
+    let image;
+    globalThis.URL.createObjectURL = (blob) => {
+        image = blob;
+        return "blob:3";
+    };
+    for (const mode of ["off", "surname"]) {
+        h.view.settings.names = mode;
+        await h.view._exportChart("svg");
+        const svg = await image.text();
+        assert.doesNotMatch(svg, /Fictional|Sample-999|1912|1998/);
+        if (mode === "off") assert.doesNotMatch(svg, /Sample/);
+        else assert.ok(svg.includes("Sample"));
+        assert.equal(h.downloads.at(-1), "ancestry-birth-country-5gen.svg");
+        const pending = h.view._exportChart("png");
+        assert.doesNotMatch(await image.text(), /Fictional|Sample-999|1912|1998/);
+        h.decodes.at(-1).resolve();
+        await pending;
+        assert.equal(h.downloads.at(-1), "ancestry-birth-country-5gen.png");
+    }
+});

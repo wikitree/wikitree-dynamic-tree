@@ -9,7 +9,7 @@ import {
 } from "../oneNameTrees/location_data.js";
 
 export const COUNTRIES = Object.freeze(["Scotland", "Ireland", "England", "Other", "Unknown"]);
-const HOME_COUNTRIES = ["Scotland", "England", "Ireland"];
+const HOME_COUNTRIES = ["Scotland", "England", "Ireland", "Wales"];
 const regions = {
     Scotland:
         "aberdeenshire|angus|argyll|argyllshire|ayrshire|banffshire|berwickshire|bute|buteshire|caithness|clackmannanshire|dumfriesshire|dunbartonshire|east lothian|fife|forfarshire|inverness-shire|invernessshire|kincardineshire|kinross-shire|kinrossshire|kirkcudbrightshire|lanarkshire|midlothian|moray|nairnshire|orkney|peeblesshire|perthshire|renfrewshire|ross-shire|ross and cromarty|roxburghshire|selkirkshire|shetland|stirlingshire|sutherland|west lothian|wigtownshire|edinburgh|glasgow|aberdeen|dundee|inverness",
@@ -43,7 +43,12 @@ function clean(value) {
 // Reuse the existing Tree Apps catalogue, including native names and recorded historical countries.
 const countryAliases = new Map();
 for (const country of countryCatalogue) {
-    const name = country.name === "United States of America" ? "United States" : country.name;
+    const name =
+        country.name === "United States of America"
+            ? "United States"
+            : country.name === "Czech Republic"
+              ? "Czechia"
+              : country.name;
     for (const alias of [country.name, country.nativeName, ...(country.aliases || [])]) {
         if (alias) countryAliases.set(clean(alias), name);
     }
@@ -82,7 +87,7 @@ const aliases = {
     "Prussia": ["Prussia", "Preussen", "Preußen", "Kingdom of Prussia", "Duchy of Prussia"],
     "Yugoslavia": ["Yugoslavia"],
     "Czechia": ["Czech Republic"],
-    "United States": ["USA", "U.S.A.", "U.S.", "US", "America", "United States of America"],
+    "United States": ["USA", "U.S.A.", "U.S.A", "U.S.", "U.S", "US", "United States of America"],
     "Isle of Man": ["Isle of Man"],
     "Jersey": ["Jersey"],
     "Guernsey": ["Guernsey"],
@@ -119,6 +124,11 @@ const aliases = {
 for (const [country, names] of Object.entries(aliases)) {
     for (const alias of [country, ...names]) countryAliases.set(clean(alias), country);
 }
+// The catalogue also lists "America" as a US alias. Treat it as ambiguous in genealogical text.
+countryAliases.delete("america");
+const broadArea = /^(?:(?:north|central|south|latin|british north|british colonial|spanish) )?americas?$/;
+const georgianPlaces = new Set(["tbilisi", "tiflis", "batumi", "kutaisi", "rustavi", "თბილისი"]);
+const georgiaStatePlaces = new Set(["atlanta", "savannah", "macon", "augusta", "marietta", "athens"]);
 const overseasRegions = new Map();
 for (const province of canadaProvincesDetails) overseasRegions.set(clean(province.name), "Canada");
 overseasRegions.set("newfoundland", "Canada");
@@ -167,16 +177,50 @@ export function normaliseCountry(location) {
     }
     const parts = clean(birthLocation)
         .replace(/\((scotland|england|ireland|northern ireland|wales|united kingdom|great britain|u\.?k\.?)\)/g, ",$1")
+        .replace(/\s+(u\.?k\.?|united kingdom|great britain)$/i, (match, marker, offset, value) =>
+            // Preserve "Kingdom of Great Britain", and avoid an extra part after a comma.
+            uk.test(value.slice(value.lastIndexOf(",") + 1).trim()) ? match : "," + marker
+        )
         .split(/[,;]/)
-        .map((part) => part.trim())
+        .map((part) => part.trim().replace(/\.+$/, ""))
         .filter(Boolean);
     const sharedCountry = clean(Utils.settingsStyleLocation(birthLocation, "Country"));
+    const area = broadArea.test(parts.at(-1)) ? parts.pop() : null;
     const suffix = parts.filter((part) => !uk.test(part)).at(-1);
     const hasUK = parts.some((part) => uk.test(part));
-    // Explicit country names take priority over regions. Bare Georgia is the country;
-    // Georgia with another town component and no country is treated as the US state.
-    if (!hasUK && suffix && overseasStates.has(suffix) && (suffix !== "georgia" || parts.length > 1)) {
-        return { country: "United States", birthLocation, missing: false, reason: "Recorded overseas state" };
+    const resolved = (country, reason) => ({ country, birthLocation, missing: false, reason });
+    const ambiguous = (reason) => ({ ...resolved("Unknown", reason), reviewReason: reason });
+    // A region or country in the final component outranks a similarly named town.
+    if (!hasUK && suffix) {
+        if (suffix === "georgia" && parts.length > 1) {
+            const context = parts.slice(0, -1);
+            if (context.some((part) => georgianPlaces.has(part)))
+                return resolved("Georgia", "Recognised place in Georgia");
+            if (!context.some((part) => georgiaStatePlaces.has(part) || / county$/.test(part))) {
+                return ambiguous("Georgia could be the country or the US state");
+            }
+        }
+        if (overseasStates.has(suffix) && (suffix !== "georgia" || parts.length > 1)) {
+            return resolved("United States", "Recorded overseas state");
+        }
+        if (overseasRegions.has(suffix) && !countryAliases.has(suffix)) {
+            return resolved(overseasRegions.get(suffix), "Recognised overseas region");
+        }
+        if (suffix === "new england") {
+            return {
+                ...resolved("United States", "Recognised New England region"),
+                reviewReason: "Check the New England region",
+            };
+        }
+        if (suffix === "new ireland") return ambiguous("New Ireland needs more location detail");
+        const finalComponent = birthLocation.split(/[,;]/).at(-1).trim();
+        const abbreviation = (
+            finalComponent.replaceAll(".", "").match(/\b([A-Z]{2})$/)?.[1] ||
+            finalComponent.match(/\b([A-Z][a-z])\.$/)?.[1]
+        )?.toUpperCase();
+        if (parts.length > 1 && !area && !countryAliases.has(suffix) && abbreviatedRegions.has(abbreviation)) {
+            return resolved(abbreviatedRegions.get(abbreviation), "Recorded state or province abbreviation");
+        }
     }
     for (let i = parts.length - 1; i >= 0; i--) {
         const part = parts[i];
@@ -190,17 +234,13 @@ export function normaliseCountry(location) {
             countryAliases.get(part.replace(/\s*\([^)]*\)/g, "").trim());
         if (country) {
             // Historical catalogue names can also be Irish counties (e.g. Fermanagh).
-            for (const home of [...HOME_COUNTRIES, "Wales"]) {
+            for (const home of HOME_COUNTRIES) {
                 if (regionSets[home].has(part)) country = home;
             }
         }
         if (country && country !== "United Kingdom") {
             return { country, birthLocation, missing: false, reason: "Recorded country" };
         }
-    }
-    const overseasCountry = overseasRegions.get(suffix);
-    if (overseasCountry && !hasUK) {
-        return { country: overseasCountry, birthLocation, missing: false, reason: "Recognised overseas region" };
     }
     // Parenthetical modern locations are useful when the main label is unresolved;
     // a recognised historical country above retains priority over that annotation.
@@ -215,7 +255,7 @@ export function normaliseCountry(location) {
     for (const alias of countrySuffixes) {
         if (suffix?.endsWith(` ${alias}`)) {
             let country = countryAliases.get(alias);
-            for (const home of [...HOME_COUNTRIES, "Wales"]) {
+            for (const home of HOME_COUNTRIES) {
                 if (regionSets[home].has(alias)) country = home;
             }
             if (country !== "United Kingdom") {
@@ -223,19 +263,12 @@ export function normaliseCountry(location) {
             }
         }
     }
-    // Accept uppercase state/province codes only in a multi-component location.
-    // Explicit countries and UK markers above take priority over these ambiguous codes.
-    const finalComponent = birthLocation.split(/[,;]/).at(-1).trim();
-    const abbreviation = (
-        finalComponent.replaceAll(".", "").match(/\b([A-Z]{2})$/)?.[1] || finalComponent.match(/\b([A-Z][a-z])\.$/)?.[1]
-    )?.toUpperCase();
-    if (parts.length > 1 && !hasUK && abbreviatedRegions.has(abbreviation)) {
-        return {
-            country: abbreviatedRegions.get(abbreviation),
-            birthLocation,
-            missing: false,
-            reason: "Recorded state or province abbreviation",
-        };
+    if (area) {
+        const broad = ambiguous("Only a broad geographic area was recognised");
+        if (area === "south america") return { ...broad, continent: "South America", region: "South America" };
+        if (area === "north america") return { ...broad, continent: "North America" };
+        if (area === "central america") return { ...broad, continent: "North America", region: "Central America" };
+        return broad;
     }
     for (const candidate of [...parts].reverse().concat(sharedCountry)) {
         const region = candidate
@@ -302,25 +335,36 @@ export function emptyMix(countryNames = COUNTRIES) {
 }
 
 /** Ahnentafel slots are separate even when their profile IDs repeat. Generation 1 = parents. */
-export function buildCountryModel(people, rootId, generations, infer = false, grouping = "country") {
+export function buildCountryModel(people, rootId, generations, infer = false, grouping = "country", inferUK = false) {
     const slots = new Map();
+    const locations = new Map();
+    const evidence = new Map();
     const personById = (id) => (id ? people[String(id)] || null : null);
     for (let slot = 1; slot < 2 ** (generations + 1); slot++) {
         const childSlot = slot === 1 ? null : Math.floor(slot / 2);
         const child = slots.get(childSlot);
         const person = slot === 1 ? personById(rootId) : personById(child?.person?.[slot % 2 ? "Mother" : "Father"]);
-        const base = normaliseCountry(person?.BirthLocation);
+        const location = person?.BirthLocation || "";
+        if (!locations.has(location)) locations.set(location, normaliseCountry(location));
+        const base = locations.get(location);
         const sourceSlot = child?.nearestKnownSlot || null;
         const sourceCountry = slots.get(sourceSlot)?.displayCountry;
         let displayCountry = base.country === "UK" ? "Unknown" : base.country;
         let inference = null;
-        if (base.country === "UK" && HOME_COUNTRIES.includes(sourceCountry)) {
+        if (inferUK && base.country === "UK" && HOME_COUNTRIES.includes(sourceCountry)) {
             displayCountry = sourceCountry;
             inference = "UK-only value inferred from nearest child with a specific country";
         } else if (base.missing && infer && sourceCountry) {
             displayCountry = sourceCountry;
             inference = "Missing birth country inferred from nearest child";
         }
+        const broadGroup = grouping === "region" || grouping === "continent";
+        const displayGroup =
+            (broadGroup && base[grouping]) ||
+            groupBirthCountry(broadGroup && base.country === "UK" ? "United Kingdom" : displayCountry, grouping);
+        const unresolved = displayGroup === "Unknown" || displayGroup === "Other";
+        // UK-only records establish the region and continent without estimating a country.
+        const inferredGroup = inference && !(broadGroup && base.country === "UK");
         const node = {
             slot,
             generation: Math.floor(Math.log2(slot)),
@@ -329,16 +373,12 @@ export function buildCountryModel(people, rootId, generations, infer = false, gr
             person,
             base,
             displayCountry,
-            displayGroup: groupBirthCountry(
-                grouping !== "country" && base.country === "UK" && displayCountry === "Unknown"
-                    ? "United Kingdom"
-                    : displayCountry,
-                grouping
-            ),
+            displayGroup,
             inference,
             sourceSlot: inference ? sourceSlot : null,
-            provenance: inference ? "inferred" : displayCountry === "Unknown" ? "unresolved" : "explicit",
-            nearestKnownSlot: displayCountry !== "Unknown" ? slot : sourceSlot,
+            evidence: unresolved ? "unresolved" : inferredGroup ? "inferred" : "recorded",
+            provenance: inference ? "inferred" : unresolved ? "unresolved" : "explicit",
+            nearestKnownSlot: displayCountry !== "Unknown" && displayCountry !== "Other" ? slot : sourceSlot,
         };
         slots.set(slot, node);
     }
@@ -353,15 +393,29 @@ export function buildCountryModel(people, rootId, generations, infer = false, gr
         const mix = emptyMix(countries);
         if (!node || node.generation >= generations || !node.person) {
             mix[node?.displayGroup || "Unknown"] = 1;
+            const weights = { recorded: 0, inferred: 0, unresolved: 0 };
+            weights[node?.evidence || "unresolved"] = 1;
+            evidence.set(slot, weights);
         } else {
             const father = branchMix(slot * 2);
             const mother = branchMix(slot * 2 + 1);
             for (const country of countries) mix[country] = (father[country] + mother[country]) / 2;
+            const left = evidence.get(slot * 2);
+            const right = evidence.get(slot * 2 + 1);
+            evidence.set(slot, {
+                recorded: (left.recorded + right.recorded) / 2,
+                inferred: (left.inferred + right.inferred) / 2,
+                unresolved: (left.unresolved + right.unresolved) / 2,
+            });
         }
         mixes.set(slot, mix);
         return mix;
     }
-    return { slots, countries, branchMix, overallMix: branchMix(1) };
+    function branchEvidence(slot = 1) {
+        branchMix(slot);
+        return evidence.get(slot);
+    }
+    return { slots, countries, generations, branchMix, branchEvidence, overallMix: branchMix(1) };
 }
 
 // getPeople paginates related profiles separately from the requested root profile.
@@ -388,9 +442,50 @@ export const API_FIELDS = [
     "Derived.BirthNamePrivate",
 ];
 
+// Private IDs are allocated per response. Reserve dangling references too, so an unrelated
+// negative ID on the next page cannot resolve a parent that was never returned here.
+function mergeAncestorPage(people, batch, page, reserved) {
+    const ids = new Map();
+    let next = -1;
+    function localId(value) {
+        if (!(Number(value) < 0)) return value;
+        const key = Number(value);
+        if (!ids.has(key)) {
+            while (reserved.has(next)) next--;
+            const id = page === 0 ? key : next--;
+            reserved.add(id);
+            ids.set(key, id);
+        }
+        return ids.get(key);
+    }
+
+    for (const [key, profile] of Object.entries(batch)) {
+        const id = localId(key);
+        if (page === 0) {
+            localId(profile.Father);
+            localId(profile.Mother);
+            people[id] = profile;
+            continue;
+        }
+        const previous = people[id];
+        const person = { ...profile };
+        if (Number(key) < 0) person.Id = id;
+        for (const field of ["Father", "Mother"]) {
+            if (person[field] < 0) person[field] = localId(person[field]);
+            // The root is repeated on each page. Keep established edges to a known parent.
+            const oldParent = previous?.[field];
+            if (oldParent && (!person[field] || (person[field] < 0 && (oldParent > 0 || people[oldParent])))) {
+                person[field] = oldParent;
+            }
+        }
+        people[id] = previous ? { ...previous, ...person } : person;
+    }
+}
+
 /** Uses the framework API wrapper, preserving its login credentials and privacy-filtered fields. */
 export async function fetchAncestors(api, appId, personId, generations, isCurrent = () => true) {
     const people = {};
+    const reserved = new Set();
     const options = { ancestors: generations, limit: API_PROFILE_LIMIT, start: 0 };
     let rootId = personId;
     let requestKey = String(personId);
@@ -416,7 +511,7 @@ export async function fetchAncestors(api, appId, personId, generations, isCurren
         }
         const truncated = String(status).startsWith("Maximum number of profiles");
         if (status && !truncated) throw new Error(String(status));
-        Object.assign(people, batch);
+        mergeAncestorPage(people, batch, page, reserved);
         if (!truncated) {
             if (hasRedirect && !people[String(rootId)]) {
                 throw new Error("The redirected WikiTree profile was not returned by the API.");

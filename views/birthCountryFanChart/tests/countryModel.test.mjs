@@ -89,9 +89,11 @@ test("every geographic country/territory label can be parsed and grouped from a 
         for (const label of countries.split("|")) {
             for (const location of [label, `Example town, ${label}`]) {
                 const { country } = normaliseCountry(location);
+                if (label === "Georgia" && location !== label) {
+                    assert.equal(country, "Unknown", "A town with Georgia alone can be ambiguous");
+                    continue;
+                }
                 assert.ok(!["Other", "Unknown"].includes(country), location);
-                // Bare Georgia is the country; a town with Georgia alone is ambiguous.
-                if (label === "Georgia" && location !== label) continue;
                 const grouped = country === "UK" ? "United Kingdom" : country;
                 assert.equal(groupBirthCountry(grouped, "continent"), continent, location);
                 assert.equal(groupBirthCountry(grouped, "region"), region, location);
@@ -155,21 +157,23 @@ test("unrecognised recorded text is not genuinely missing", () => {
     assert.equal(normaliseCountry("Unrecognised hamlet").missing, false);
     assert.equal(normaliseCountry("unknown").missing, true);
 });
-test("UK inference always on, missing-location inference separate", () => {
-    const off = buildCountryModel(fixture, 1, 3, false);
+test("UK inference and missing-location inference are independent", () => {
+    const off = buildCountryModel(fixture, 1, 3, false, "country", true);
     assert.equal(off.slots.get(5).displayCountry, "Ireland");
     assert.equal(off.slots.get(5).provenance, "inferred");
     assert.equal(off.slots.get(13).displayCountry, "Unknown");
-    const on = buildCountryModel(fixture, 1, 3, true);
+    const on = buildCountryModel(fixture, 1, 3, true, "country", true);
     assert.equal(on.slots.get(13).displayCountry, "England");
     assert.equal(on.slots.get(13).provenance, "inferred");
     assert.equal(on.slots.get(7).provenance, "explicit");
     assert.equal(on.slots.get(14).displayCountry, "Wales");
 });
-test("UK-only profiles do not inherit a non-supported country", () => {
+test("Welsh children can inform UK-only profiles only when explicitly enabled", () => {
     const people = { 1: { BirthLocation: "Wales", Father: 2 }, 2: { BirthLocation: "United Kingdom" } };
-    for (const infer of [true, false])
+    for (const infer of [true, false]) {
         assert.equal(buildCountryModel(people, 1, 2, infer).slots.get(2).displayCountry, "Unknown");
+        assert.equal(buildCountryModel(people, 1, 2, infer, "country", true).slots.get(2).displayCountry, "Wales");
+    }
 });
 test("nearest specific child works across missing locations and repeated UK-only ancestors", () => {
     const people = {
@@ -178,12 +182,12 @@ test("nearest specific child works across missing locations and repeated UK-only
         3: { BirthLocation: "UK", Father: 4 },
         4: { BirthLocation: "UK" },
     };
-    const off = buildCountryModel(people, 1, 3, false);
+    const off = buildCountryModel(people, 1, 3, false, "country", true);
     assert.equal(off.slots.get(2).displayCountry, "Unknown");
     assert.equal(off.slots.get(4).displayCountry, "Scotland");
     assert.equal(off.slots.get(4).sourceSlot, 1);
     assert.equal(off.slots.get(8).displayCountry, "Scotland");
-    const on = buildCountryModel(people, 1, 4, true);
+    const on = buildCountryModel(people, 1, 4, true, "country", true);
     assert.equal(on.slots.get(16).displayCountry, "Scotland");
     assert.equal(people[2].BirthLocation, undefined);
 });
@@ -234,7 +238,7 @@ test("same UK-only profile resolves differently in different branches", () => {
         3: { BirthLocation: "Ireland", Father: 4 },
         4: { BirthLocation: "UK" },
     };
-    const model = buildCountryModel(people, 1, 2);
+    const model = buildCountryModel(people, 1, 2, false, "country", true);
     assert.equal(model.slots.get(4).displayCountry, "Scotland");
     assert.equal(model.slots.get(6).displayCountry, "Ireland");
 });
@@ -481,7 +485,7 @@ test("named countries propagate through missing slots and weighted shares", () =
 
 test("foreign UK-only child does not resolve a UK constituent country", () => {
     const people = { 1: { BirthLocation: "France", Father: 2 }, 2: { BirthLocation: "UK" } };
-    assert.equal(buildCountryModel(people, 1, 1, true).slots.get(2).displayCountry, "Unknown");
+    assert.equal(buildCountryModel(people, 1, 1, true, "country", true).slots.get(2).displayCountry, "Unknown");
 });
 
 test("a complete ten-generation tree loads across three pages without repeating the root", async () => {

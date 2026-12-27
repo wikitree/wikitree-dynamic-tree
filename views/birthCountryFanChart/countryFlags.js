@@ -284,6 +284,27 @@ const codes = new Map(
     })
 );
 
+// These are markers for recorded place names, independent of the year of birth.
+// See HISTORICAL_FLAGS.md for design references and credits.
+const historicalFlags = new Map([
+    ["Holy Roman Empire", ["hist-empire", "Imperial banner with a double-headed eagle"]],
+    ["Prussia", ["hist-prussia", "Kingdom of Prussia, black and white with the Prussian eagle"]],
+    ["Bremen", ["hist-bremen", "Bremen civil flag (Speckflagge)"]],
+    ["Pomerania", ["hist-pomerania", "Province of Pomerania, blue over white"]],
+    ["Saxony", ["hist-saxony", "Saxon civil flag, white over green"]],
+    ["Yugoslavia", ["hist-yugoslavia", "Yugoslav tricolour, 1918–1941"]],
+    ["Schwarzburg-Rudolstadt", ["hist-schwarzburg", "Shared flag of the two Schwarzburg principalities"]],
+    ["Schwarzburg-Sondershausen", ["hist-schwarzburg", "Shared flag of the two Schwarzburg principalities"]],
+    ["Kingdom of Bohemia", ["hist-bohemia", "Bohemian bicolour, white over red"]],
+    ["Kingdom of Naples", ["hist-naples", "Angevin banner of Naples"]],
+    ["Oldenburg", ["hist-oldenburg", "Grand Duchy of Oldenburg, red cross on blue"]],
+]);
+for (const [country, [code]] of historicalFlags) codes.set(country, code);
+
+export function historicalFlagLabel(country) {
+    return historicalFlags.get(country)?.[1] || "";
+}
+
 // A UK-only birthplace can display the UK flag without guessing its constituent
 // country or moving its weight out of the Unknown share.
 export function flagCountry(node) {
@@ -294,6 +315,10 @@ export function flagCountry(node) {
 const images = new Map();
 export function flagImage(country) {
     return images.get(codes.get(country));
+}
+
+export function needsFlag(country) {
+    return codes.has(country) && !flagImage(country);
 }
 
 export async function loadFlags(countries, signal) {

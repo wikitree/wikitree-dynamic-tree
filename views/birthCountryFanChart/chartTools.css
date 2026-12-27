@@ -233,11 +233,16 @@ body.bcfc-presenting .bcfc-comparison {
 }
 @container (max-width:720px) {
   .bcfc-header-actions {
+    position: relative;
     width: 100%;
+  }
+  .bcfc-action-menu {
+    position: static;
   }
   .bcfc-menu-panel {
     right: auto;
     left: 0;
+    max-width: 100%;
   }
 }
 @media (hover: none) {

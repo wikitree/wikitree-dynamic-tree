@@ -1,8 +1,16 @@
-import { flagCountry, flagImage, loadFlags, flagDefinition, sectorFlag, flagFill } from "./countryFlags.js";
+import {
+    flagCountry,
+    flagImage,
+    loadFlags,
+    flagDefinition,
+    sectorFlag,
+    flagFill,
+    needsFlag,
+    historicalFlagLabel,
+} from "./countryFlags.js";
 import {
     buildCountryModel,
     fetchAncestors,
-    fullName,
     personLabel,
     identityWithheld,
     eventYear,
@@ -11,7 +19,15 @@ import {
 } from "./countryModel.js";
 import { countryTextColour, countryStyle, patternMarkup, swatchStyle } from "./countryColours.js";
 import { GROUPINGS } from "./geography.js";
-import { FIT_VIEW, constrainView, zoomView, pinchView, parentComparison, reviewBirthplaces } from "./chartTools.js";
+import {
+    FIT_VIEW,
+    constrainView,
+    zoomView,
+    pinchView,
+    parentComparison,
+    reviewBirthplaces,
+    formatEvidence,
+} from "./chartTools.js";
 import { chartMarkupForExport, createChartExport, exportPng, downloadBlob } from "./chartExport.js";
 import { adaptiveLabel } from "./chartLayout.js";
 
@@ -26,7 +42,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             description:
                 "Visualises ancestral birth countries and genealogical slot-weighted ancestral birth-country share, with optional inference for missing locations.",
             docs: "views/birthCountryFanChart/README.md",
-            params: ["generations", "infer", "names", "group", "patterns", "flags"],
+            params: ["generations", "infer", "inferUK", "names", "group", "patterns", "flags"],
         };
     }
 
@@ -67,6 +83,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this._renderCountryPanels();
         this._bindControls();
         this._syncControls();
+        this._syncUrlParams();
         this._loadData();
     }
 
@@ -74,7 +91,12 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this.requestSerial = (this.requestSerial || 0) + 1;
         this.events?.abort();
         this.chartEvents?.abort();
+        this.flagsLoading = false;
+        this.pendingDepth = null;
+        this.retryDepth = null;
+        this.labelScale = null;
         document.body.classList.remove("bcfc-presenting");
+        this.tooltipTarget = null;
         this.app?.remove();
         this.app = null;
         this.model = null;
@@ -111,6 +133,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         const inferFromParam = params.infer === "1" || params.infer === "true";
         const infer = params.infer !== undefined ? inferFromParam : Boolean(stored.infer);
 
+        const inferUK = params.inferUK !== undefined ? params.inferUK === "1" : stored.inferUK === true;
         const modes = ["full", "surname", "off"];
         const names = modes.includes(params.names)
             ? params.names
@@ -125,7 +148,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
               : "country";
         const patterns = params.patterns !== undefined ? params.patterns === "1" : Boolean(stored.patterns);
         const flags = params.flags !== undefined ? params.flags === "1" : Boolean(stored.flags);
-        return { generations, infer, names, group: grouping, patterns, flags };
+        return { generations, infer, inferUK, names, group: grouping, patterns, flags };
     }
 
     _saveSettings() {
@@ -142,11 +165,11 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             const hash = new URLSearchParams(window.location.hash.slice(1));
             hash.set("generations", String(this.settings.generations));
             hash.set("infer", this.settings.infer ? "1" : "0");
+            hash.set("inferUK", this.settings.inferUK ? "1" : "0");
             hash.set("names", this.settings.names);
             hash.set("group", this.settings.group);
             hash.set("flags", this.settings.flags ? "1" : "0");
-            if (this.settings.patterns) hash.set("patterns", "1");
-            else hash.delete("patterns");
+            hash.set("patterns", this.settings.patterns ? "1" : "0");
             history.replaceState("", "", `${window.location.pathname}${window.location.search}#${hash.toString()}`);
         } catch (e) {
             // Sharing settings in the URL is convenient but not required for rendering.
@@ -184,9 +207,11 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                                     <label><input id="bcfc-compare" type="checkbox"> Compare parents</label>
                                     <label><input id="bcfc-review-toggle" type="checkbox"> Review birthplaces</label>
                                     <label><input id="bcfc-focus-mode" type="checkbox"> Focus a branch</label>
+                                    <label><input id="bcfc-infer-uk" type="checkbox" aria-describedby="bcfc-uk-note"> Infer UK country</label>
+                                    <p id="bcfc-uk-note">Estimate UK-only birthplaces if the nearest known descendant was born in Scotland, England, Wales or Ireland.</p>
                                     <label><input id="bcfc-pattern-toggle" type="checkbox"> Patterned groups</label>
                                     <p>Patterns apply to regions and continents.</p>
-                                    <p id="bcfc-navigation-help">Wheel or pinch to zoom; drag to pan. With the chart focused, use +/− to zoom, arrow keys to pan and 0 to reset. Enable Focus a branch and choose an ancestor, or press F on a focused ancestor.</p>
+                                    <p id="bcfc-navigation-help">Wheel or pinch to zoom. Drag to pan. With the chart focused, use +/− to zoom, arrow keys to pan and 0 to reset. Enable Focus a branch and choose an ancestor, or press F on a focused ancestor.</p>
                                 </div>
                             </details>
                             <details class="bcfc-action-menu" id="bcfc-export-menu">
@@ -234,12 +259,16 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                             </label>
                             <span id="bcfc-infer-help" class="bcfc-sr-only">Fill missing birthplaces and ancestor slots from the nearest known child. Dashed outlines mark inferred values.</span>
                         </div>
-                        <div id="bcfc-status" class="bcfc-status" role="status" aria-live="polite"></div>
+                        <div class="bcfc-load-feedback">
+                            <div id="bcfc-status" class="bcfc-status" tabindex="-1" role="status" aria-live="polite"></div>
+                            <button type="button" id="bcfc-retry" hidden>Retry</button>
+                        </div>
                     </section>
                     <div id="bcfc-branch-focus" class="bcfc-branch-focus" hidden>
                         <span id="bcfc-branch-description"></span>
                         <button id="bcfc-whole-tree" type="button">Whole tree</button>
                     </div>
+                    <div class="bcfc-results" hidden>
                     <div class="bcfc-chart-area">
                         <svg id="bcfc-svg" viewBox="0 0 1600 870" role="group" tabindex="0" aria-describedby="bcfc-navigation-help" aria-label="Ancestor fan chart coloured by birth country">
                             <defs id="bcfc-patterns"></defs>
@@ -261,7 +290,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                                     <strong>Reading the colours</strong>
                                     <p id="bcfc-grouping-note" hidden></p>
                                     <p>Click a colour to dim or restore matching ancestors.</p>
-                                    <p>UK-only locations use the nearest child's Scotland, England or Ireland where possible. Otherwise, their constituent country stays Unknown.</p>
+                                    <p>UK-only locations stay Unknown in country mode unless you enable Infer UK country in Tools. Region and continent still use Northern Europe and Europe.</p>
                                     <p>Dashed outlines mark inferred birthplaces.</p>
                                 </div>
                             </details>
@@ -277,8 +306,9 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                                     <summary title="About the percentages"><span aria-hidden="true">i</span><span class="bcfc-sr-only">About the percentages</span></summary>
                                     <div class="bcfc-info-popover">
                                         <strong>How the shares work</strong>
-                                        <p class="bcfc-mix-note">A genealogical measure of ancestral birthplaces, not ethnicity or a genetic estimate.</p>
-                                        <p>Parents contribute 50% each, grandparents 25%, and so on. Uses terminal slots at the selected depth. Missing branches stay Unknown unless filled; a repeated ancestor counts in every slot.</p>
+                                        <p class="bcfc-mix-note">These shares describe birthplaces in your family tree. They do not measure ethnicity or DNA.</p>
+                                        <p>Recorded means a birthplace matched the selected geographic level. Inferred means a descendant supplied the estimate. Unresolved includes missing places and unassigned groups.</p>
+                                        <p>Parents contribute 50% each, grandparents 25%, and so on. Uses terminal slots at the selected depth. Missing branches stay Unknown unless filled. A repeated ancestor counts in every slot.</p>
                                     </div>
                                 </details>
                             </div>
@@ -286,8 +316,10 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                         </div>
                         <div class="bcfc-mix-bar" aria-hidden="true"></div>
                         <div class="bcfc-mix-rows"></div>
+                        <p id="bcfc-evidence" class="bcfc-evidence"></p>
                         <div id="bcfc-comparison" class="bcfc-comparison" hidden></div>
                     </section>
+                    </div>
                 </div>
                 <section id="bcfc-review" class="bcfc-review" aria-label="Birthplace review" hidden></section>
                 <button id="bcfc-exit-present" class="bcfc-exit-present" type="button" hidden>Exit screenshot view</button>
@@ -302,6 +334,15 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         const infer = find("#bcfc-infer");
         const names = find("#bcfc-names");
 
+        on(find("#bcfc-retry"), "click", () => {
+            if (this.retryDepth) this._loadData(this.retryDepth);
+        });
+        on(find("#bcfc-infer-uk"), "change", (event) => {
+            this.settings.inferUK = event.target.checked;
+            this._saveSettings();
+            this._rebuildModel();
+            this._renderChart();
+        });
         on(find("#bcfc-present"), "click", () => this._setPresentation(!this.isPresenting));
         on(find("#bcfc-exit-present"), "click", () => this._setPresentation(false));
         on(find("#bcfc-compare"), "change", (event) => {
@@ -342,6 +383,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                 on(button, "click", () => this._exportChart(button.dataset.export));
             });
         this._bindNavigation();
+        this._bindChartInteractions();
         on(find("#bcfc-group"), "change", (event) => {
             this.settings.group = event.target.value;
             this._saveSettings();
@@ -349,13 +391,8 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             this._renderChart();
         });
         on(generations, "change", () => {
-            this.settings.generations = this._clamp(
-                Number(generations.value) || BirthCountryFanChartView.DEFAULT_GENERATIONS,
-                4,
-                10
-            );
-            this._saveSettings();
-            this._loadData();
+            const depth = this._clamp(Number(generations.value) || BirthCountryFanChartView.DEFAULT_GENERATIONS, 4, 10);
+            this._loadData(depth);
         });
         on(infer, "change", () => {
             this.settings.infer = infer.checked;
@@ -405,7 +442,10 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
     }
 
     _syncControls() {
-        this.container.querySelector("#bcfc-generations").value = String(this.settings.generations);
+        this.container.querySelector("#bcfc-generations").value = String(
+            this.pendingDepth || this.settings.generations
+        );
+        this.container.querySelector("#bcfc-infer-uk").checked = this.settings.inferUK;
         this.container.querySelector("#bcfc-infer").checked = this.settings.infer;
         this.container.querySelector("#bcfc-names").value = this.settings.names;
         this.container.querySelector("#bcfc-group").value = this.settings.group;
@@ -420,6 +460,10 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
 
     _flagsActive() {
         return this.settings.group === "country" && this.settings.flags;
+    }
+
+    _historicalMarker(country) {
+        return this._flagsActive() && flagImage(country) ? historicalFlagLabel(country) : "";
     }
 
     _swatch(country) {
@@ -450,11 +494,14 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this._updateLabels();
     }
 
-    _updateLabels() {
+    _updateLabels(force = false) {
         const svg = this.container?.querySelector("#bcfc-svg");
         const matrix = svg?.getScreenCTM();
         if (!matrix) return;
         const pixelsPerUnit = Math.hypot(matrix.a, matrix.b) * this.viewState.scale;
+        // Panning changes translation only. Leave all labels alone at the same scale.
+        if (!force && this.labelScale === pixelsPerUnit) return;
+        this.labelScale = pixelsPerUnit;
         let hidden = 0;
         this.container.querySelectorAll(".bcfc-person-label[data-label]").forEach((element) => {
             const { label, ringWidth, radius, angle, fontSize } = element.dataset;
@@ -466,16 +513,19 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                 fontSize: +fontSize,
                 pixelsPerUnit,
             });
-            element.textContent = result.text;
-            element.style.display = result.visible ? "" : "none";
-            element.setAttribute("font-size", String(result.fontSize));
+            if (element.textContent !== result.text) element.textContent = result.text;
+            const display = result.visible ? "" : "none";
+            if (element.style.display !== display) element.style.display = display;
+            if (result.visible && element.getAttribute("font-size") !== String(result.fontSize)) {
+                element.setAttribute("font-size", String(result.fontSize));
+            }
             if (!result.visible) hidden++;
         });
         this.container.querySelector("#bcfc-label-hint").hidden = hidden === 0;
     }
 
     _focusBranch(slot) {
-        if (slot !== null && !this.slots.has(slot)) return;
+        if (slot !== null && !this.slots.get(slot)?.person) return;
         this.focusSlot = slot === 1 ? null : slot;
         if (slot === null) this.isFocusing = false;
         this.viewState = { ...FIT_VIEW };
@@ -486,11 +536,17 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this.container.querySelector("#bcfc-svg").focus({ preventScroll: true });
     }
 
+    _branchName(node) {
+        if (!node.person) return "Unknown ancestor";
+        return this.settings.names === "off" ? `Ancestor #${node.slot}` : this._personLabel(node.person);
+    }
+
     _restoreMixPanel() {
         const node = this.focusSlot && this.slots.get(this.focusSlot);
         this._updateMixPanel(
             node ? this._branchMix(node.slot) : this.overallMix,
-            node ? `${this._fullName(node.person)} · Branch` : "Whole tree"
+            node ? `${this._branchName(node)} · Branch` : "Whole tree",
+            node?.slot || 1
         );
     }
 
@@ -514,7 +570,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             this._applyView();
         });
         on(svg, "keydown", (event) => {
-            if (event.target !== svg || this.isPresenting || !this.model) return;
+            if (this.isPresenting || !this.model || event.ctrlKey || event.metaKey || event.altKey) return;
             const moves = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
             if (["+", "=", "-", "0"].includes(event.key)) {
                 event.preventDefault();
@@ -613,11 +669,12 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         }
         const review = this.container.querySelector("#bcfc-review");
         review.hidden = !this.isReviewing;
-        if (this.isReviewing) {
-            const rows = reviewBirthplaces(this.slots, this.settings.group);
+        if (review.hidden) review.replaceChildren();
+        else {
+            const rows = reviewBirthplaces(this.slots, this.settings.group, this.settings.names);
             this.reviewPage = Math.max(0, Math.min(this.reviewPage, Math.ceil(rows.length / 50) - 1));
             const pageRows = rows.slice(this.reviewPage * 50, (this.reviewPage + 1) * 50);
-            review.innerHTML = `<h2>Birthplace review</h2><p>${rows.length ? `${rows.length} ${rows.length === 1 ? "profile listed" : "profiles listed"}.` : this.model ? "All recorded birthplaces matched." : "Load a chart to review its birthplaces."}</p><p>Open a profile on WikiTree to review its recorded birthplace.</p>${
+            review.innerHTML = `<h2>Birthplace review</h2><p>${rows.length ? `${rows.length} ${rows.length === 1 ? "profile listed" : "profiles listed"}.` : this.model ? "All recorded birthplaces matched." : "Load a chart to review its birthplaces."}</p><p>${this.settings.names === "full" ? "Open a profile on WikiTree to review its recorded birthplace." : "Select Full names to show WikiTree profile links."}</p>${
                 rows.length
                     ? `<div class="bcfc-table-wrap" tabindex="0" aria-label="Recorded birthplaces table"><table><thead><tr><th scope="col">Profile</th><th scope="col">Recorded birthplace</th><th scope="col">Review</th><th scope="col">Slots</th></tr></thead><tbody>${pageRows
                           .map(
@@ -635,10 +692,10 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
     }
 
     async _exportChart(format) {
-        if (!this.model || this.isExporting) return;
+        if (!this.model || this.isExporting || this.flagsLoading || this.pendingDepth) return;
         this.isExporting = true;
         const serial = this.requestSerial;
-        const profile = this._personById(this.rootId)?.Name || "ancestry";
+        const profile = (this.settings.names === "full" && this._personById(this.rootId)?.Name) || "ancestry";
         const exportGroup = this.settings.group;
         const exportGenerations = this.settings.generations;
         const focusSlot = this.focusSlot;
@@ -652,7 +709,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         });
         try {
             const chartMarkup = chartMarkupForExport(this.container.querySelector("#bcfc-svg"));
-            const years = this.container.querySelector("#bcfc-profile-years");
+            const heading = this._profileHeading();
             const legend = [...this.container.querySelectorAll("[data-country-toggle]")].map((button) => {
                 const country = button.dataset.countryToggle;
                 const share = (exportMix[country] || 0) * 100;
@@ -663,16 +720,16 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                     dimmed: this.hiddenCountries.has(country),
                 };
             });
+            const hasHistoricalFlags = legend.some(({ label }) => this._historicalMarker(label));
             const image = createChartExport({
                 chartMarkup,
-                title:
-                    this.container.querySelector("#bcfc-profile-title").textContent +
-                    (focusSlot ? ` — Branch: ${this._fullName(this.slots.get(focusSlot)?.person)}` : ""),
-                years: years.hidden ? "" : years.textContent,
-                metadata: `${this.container.querySelector("#bcfc-profile-meta").textContent} · ${this.settings.names === "off" ? "Names off" : this.settings.names === "surname" ? "Surnames" : "Full names"}${this.settings.patterns && this.settings.group !== "country" ? " · Patterned groups" : ""}`,
+                title: heading.title + (focusSlot ? ` — Branch: ${this._branchName(this.slots.get(focusSlot))}` : ""),
+                years: heading.years,
+                evidence: this._evidenceText(focusSlot || 1),
+                metadata: `${heading.summary} · ${this.settings.names === "off" ? "Names off" : this.settings.names === "surname" ? "Surnames" : "Full names"}${this.settings.patterns && this.settings.group !== "country" ? " · Patterned groups" : ""}${hasHistoricalFlags ? " · Representative flags may differ from those at birth" : ""}`,
                 scope: focusSlot ? "the selected branch" : "the whole tree",
                 legend,
-                inferred: [...this.slots.values()].some((node) => node.inference),
+                inferred: !!this.container.querySelector("#bcfc-chart .bcfc-inferred"),
             });
             const blob =
                 format === "png"
@@ -690,36 +747,25 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             if (this.container && serial === this.requestSerial) {
                 this.isExporting = false;
                 buttons.forEach((button) => {
-                    button.disabled = false;
+                    button.disabled = !!this.flagsLoading || !!this.pendingDepth;
                 });
             }
         }
     }
 
-    async _loadData() {
-        const depth = this.settings.generations;
+    async _loadData(depth = this.settings.generations) {
         const cached = this.loadedAncestors && depth <= this.loadedAncestors.depth ? this.loadedAncestors : null;
         const serial = ++this.requestSerial;
         this.isExporting = false;
-        this.focusSlot = null;
-        this.isFocusing = false;
-        this.container.querySelector("#bcfc-branch-focus").hidden = true;
-        this.container.querySelector("#bcfc-focus-mode").checked = false;
+        this.pendingDepth = depth;
+        this.retryDepth = null;
         this._hideTooltip();
-        this.chartEvents?.abort();
-        this.slots = new Map();
-        this.model = null;
-        this.viewState = { ...FIT_VIEW };
-        this._applyView();
-        this.peopleById = {};
-        this.container.querySelector("#bcfc-chart").replaceChildren();
-        this.overallMix = this._unitMix("Unknown");
-        this._updateMixPanel(this.overallMix, "Whole tree");
-        this._renderToolsPanels();
         this._setLoading(true, cached ? "Updating chart…" : `Loading ${depth} generations…`);
 
+        // Don't change the displayed depth, URL, model or chart until the request has succeeded.
+        let result, model;
         try {
-            const result =
+            result =
                 cached ||
                 (await fetchAncestors(
                     WikiTreeAPI,
@@ -729,35 +775,59 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                     () => serial === this.requestSerial && !!this.container
                 ));
             if (serial !== this.requestSerial || !this.container) return;
-
-            this.peopleById = result.people;
-            this.rootId = result.rootId;
-            const root = this._personById(this.rootId);
-            if (!root) {
+            if (!result.people?.[result.rootId])
                 throw new Error("The starting WikiTree profile was not returned by the API.");
-            }
-            if (!cached) this.loadedAncestors = { people: result.people, rootId: result.rootId, depth };
-
-            this._rebuildModel();
-            this._renderChart();
-            this._setLoading(false, `${Object.keys(this.peopleById).length} profiles loaded.`);
+            model = this._createModel(result.people, result.rootId, depth);
         } catch (error) {
             if (serial !== this.requestSerial || !this.container) return;
-            this._setLoading(false, `Could not load ancestors: ${error.message}`, true);
-            const chart = this.container.querySelector("#bcfc-chart");
-            if (chart) chart.innerHTML = "";
+            this.pendingDepth = null;
+            this.retryDepth = depth;
+            const shown = this.model?.generations;
+            const reason = error?.message || "The WikiTree request failed.";
+            if (shown) this.settings.generations = shown;
+            this.container.querySelector("#bcfc-generations").value = String(this.settings.generations);
+            this._setLoading(
+                false,
+                `Could not load ${depth} generations. ${reason}${shown ? " Still showing " + shown + " generations." : ""}`,
+                true
+            );
+            return;
         }
+
+        this.pendingDepth = null;
+        const changedDepth = depth !== this.settings.generations;
+        this.settings.generations = depth;
+        if (changedDepth) this._saveSettings();
+        this.peopleById = result.people;
+        this.rootId = result.rootId;
+        if (!cached) this.loadedAncestors = { people: result.people, rootId: result.rootId, depth };
+        this.focusSlot = null;
+        this.isFocusing = false;
+        this.viewState = { ...FIT_VIEW };
+        this.container.querySelector(".bcfc-results").hidden = false;
+        this.container.querySelector("#bcfc-branch-focus").hidden = true;
+        this.container.querySelector("#bcfc-focus-mode").checked = false;
+        this._rebuildModel(model);
+        this._renderChart();
+        this._applyView();
+        const count = new Set([...model.slots.values()].map((node) => node.person).filter(Boolean)).size;
+        this._setLoading(false, `${count} ${count === 1 ? "profile" : "profiles"} loaded.`);
     }
 
-    _rebuildModel() {
-        if (!this.peopleById || !Object.keys(this.peopleById).length) return;
-        this.model = buildCountryModel(
-            this.peopleById,
-            this.rootId,
-            this.settings.generations,
+    _createModel(people, rootId, depth) {
+        return buildCountryModel(
+            people,
+            rootId,
+            depth,
             this.settings.infer,
-            this.settings.group
+            this.settings.group,
+            this.settings.inferUK
         );
+    }
+
+    _rebuildModel(model) {
+        if (!this.peopleById || !Object.keys(this.peopleById).length) return;
+        this.model = model || this._createModel(this.peopleById, this.rootId, this.settings.generations);
         this.slots = this.model.slots;
         this.countries = this.model.countries;
         this.visibleCountries = new Set(this.countries.filter((country) => !this.hiddenCountries.has(country)));
@@ -775,7 +845,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         return this.model?.branchMix(slot) || this._unitMix("Unknown");
     }
 
-    _renderChart() {
+    _renderChart(loadMissingFlags = true) {
         if (!this.container || !this.slots.size) return;
 
         const svgGroup = this.container.querySelector("#bcfc-chart");
@@ -787,15 +857,21 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this._renderHeader();
         this._renderToolsPanels();
         const flags = this._flagsActive();
-        const flagCountries = flags ? [...new Set([...this.slots.values()].map(flagCountry))] : [];
-        if (flags) {
-            const model = this.model;
+        const flagCountries = flags
+            ? [...new Set([...this.slots.values()].filter((node) => this._inFocus(node)).map(flagCountry))]
+            : [];
+        // Capture only a settled chart, including when a flag falls back to its solid colour.
+        this.flagsLoading = flags && loadMissingFlags && flagCountries.some(needsFlag);
+        this._syncExportControls();
+        if (this.flagsLoading) {
             const signal = this.chartEvents.signal;
             loadFlags(flagCountries, signal).then((changed) => {
-                if (!changed || signal.aborted || this.model !== model || !this.container || !this._flagsActive())
-                    return;
-                this._renderCountryPanels();
-                this._renderChart();
+                if (signal.aborted || !this.container) return;
+                this.flagsLoading = false;
+                if (changed) {
+                    this._renderCountryPanels();
+                    this._renderChart(false);
+                } else this._syncExportControls();
             });
         }
         const defs = this.container.querySelector("#bcfc-patterns");
@@ -803,7 +879,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         defs.innerHTML = flags
             ? [...new Set(flagCountries.map(flagDefinition))].join("")
             : this.countries.map((country) => patternMarkup(this._countryStyle(country))).join("");
-        svgGroup.innerHTML = "";
+        const fragment = document.createDocumentFragment();
         this.overallMix = this._computeOverallMix();
         this._restoreMixPanel();
 
@@ -819,7 +895,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         const focusBar = this.container.querySelector("#bcfc-branch-focus");
         focusBar.hidden = !this.focusSlot && !this.isFocusing;
         this.container.querySelector("#bcfc-branch-description").textContent = this.focusSlot
-            ? `Branch: ${this._fullName(root.person)} · ${depth} ancestor generations · Shares pinned to this branch`
+            ? `Branch: ${this._branchName(root)} · ${depth} ancestor ${depth === 1 ? "generation" : "generations"} · Shares pinned to this branch`
             : "Choose an ancestor in the chart to enlarge its branch.";
 
         for (let generation = depth; generation >= 1; generation -= 1) {
@@ -848,14 +924,14 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                 path.dataset.slot = String(slot);
                 path.dataset.country = country;
                 path.classList.add("bcfc-wedge", "bcfc-country-wedge");
-                if (node?.inference) path.classList.add("bcfc-inferred");
+                if (node?.evidence === "inferred") path.classList.add("bcfc-inferred");
 
                 if (node?.person) path.setAttribute("tabindex", "0");
                 if (node?.person)
                     path.setAttribute("role", this.isFocusing ? "button" : node.person.Name ? "link" : "img");
                 path.setAttribute("aria-label", this._ariaLabelForNode(node));
 
-                svgGroup.appendChild(path);
+                fragment.appendChild(path);
             }
         }
 
@@ -875,13 +951,13 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         rootCircle.dataset.slot = String(rootSlot);
         rootCircle.dataset.country = rootCountry;
         rootCircle.classList.add("bcfc-wedge", "bcfc-country-wedge");
-        if (root?.inference) rootCircle.classList.add("bcfc-inferred");
+        if (root?.evidence === "inferred") rootCircle.classList.add("bcfc-inferred");
         if (root?.person) {
             rootCircle.setAttribute("tabindex", "0");
             rootCircle.setAttribute("role", this.isFocusing ? "button" : root.person.Name ? "link" : "img");
             rootCircle.setAttribute("aria-label", this._ariaLabelForNode(root));
         }
-        svgGroup.appendChild(rootCircle);
+        fragment.appendChild(rootCircle);
 
         // Labels are drawn after all wedges so they stay legible.
         for (let generation = 1; generation <= depth; generation += 1) {
@@ -929,7 +1005,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                 });
                 text.classList.add("bcfc-person-label", "bcfc-country-wedge");
                 // Radial labels must stay inside their ring; truncation keeps neighbouring wedges readable.
-                svgGroup.appendChild(text);
+                fragment.appendChild(text);
             }
         }
 
@@ -953,56 +1029,70 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
                 angle: "360",
                 fontSize: "15",
             });
-            svgGroup.appendChild(rootText);
+            fragment.appendChild(rootText);
         }
 
-        this._bindChartInteractions();
-        this._applyCountryVisibility();
-        this._updateLabels();
+        svgGroup.replaceChildren(fragment);
+        if (this.hiddenCountries.size) this._applyCountryVisibility();
+        this._updateLabels(true);
     }
 
     _bindChartInteractions() {
+        const chart = this.container.querySelector("#bcfc-chart");
         const tooltip = this.container.querySelector("#bcfc-tooltip");
-        const on = (el, type, handler) => el.addEventListener(type, handler, { signal: this.chartEvents.signal });
-        this.container.querySelectorAll(".bcfc-wedge").forEach((element) => {
-            const node = this.slots.get(Number(element.dataset.slot));
-            const show = (event) => {
-                if (this.isPresenting || this.isDragging || this.pointers.size || event.pointerType === "touch") return;
-                tooltip.innerHTML = this._tooltipHtml(node);
-                tooltip.style.display = "block";
-                tooltip.setAttribute("aria-hidden", "false");
-                element.setAttribute("aria-describedby", "bcfc-tooltip");
+        // Keep the same handlers across redraws, irrespective of the number of wedges.
+        const onWedge = (type, handler) =>
+            chart.addEventListener(
+                type,
+                (event) => {
+                    const element = event.target.closest?.(".bcfc-wedge");
+                    const node = element && this.slots.get(Number(element.dataset.slot));
+                    if (node && !this.isPresenting) handler(event, element, node);
+                },
+                { signal: this.events.signal }
+            );
+        const show = (event, element, node) => {
+            if (this.isDragging || this.pointers.size || event.pointerType === "touch") return;
+            this.tooltipTarget?.removeAttribute("aria-describedby");
+            tooltip.innerHTML = this._tooltipHtml(node);
+            tooltip.style.display = "block";
+            tooltip.setAttribute("aria-hidden", "false");
+            element.setAttribute("aria-describedby", "bcfc-tooltip");
+            this.tooltipTarget = element;
+            if (event.type === "focusin") {
                 const rect = element.getBoundingClientRect();
-                this._moveTooltip(
-                    event.type === "focus"
-                        ? { clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }
-                        : event,
-                    tooltip
-                );
-                if (!this.focusSlot) this._updateMixPanel(this._branchMix(node.slot), this._fullName(node.person));
-            };
-            on(element, "pointerenter", show);
-            on(element, "focus", show);
-            on(element, "pointermove", (event) => {
-                if (tooltip.style.display === "block") this._moveTooltip(event, tooltip);
-            });
-            on(element, "pointerleave", () => this._hideTooltip());
-            on(element, "blur", () => this._hideTooltip());
-            on(element, "click", () => {
-                if (performance.now() < this.suppressClicksUntil) return;
-                if (this.isFocusing) this._focusBranch(node.slot);
-                else this._openProfile(node);
-            });
-            on(element, "keydown", (event) => {
-                if (event.key.toLowerCase() === "f") {
-                    event.preventDefault();
-                    this._focusBranch(node.slot);
-                } else if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    if (this.isFocusing) this._focusBranch(node.slot);
-                    else this._openProfile(node);
-                }
-            });
+                this._moveTooltip({ clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }, tooltip);
+            } else this._moveTooltip(event, tooltip);
+            if (!this.focusSlot) this._updateMixPanel(this._branchMix(node.slot), this._branchName(node), node.slot);
+        };
+        onWedge("pointerover", show);
+        onWedge("focusin", show);
+        onWedge("pointermove", (event, element) => {
+            if (element === this.tooltipTarget) this._moveTooltip(event, tooltip);
+        });
+        const hide = (_, element) => {
+            if (element === this.tooltipTarget) this._hideTooltip();
+        };
+        onWedge("pointerout", hide);
+        onWedge("focusout", hide);
+        const activate = (node) => {
+            if (!node.person) return;
+            if (this.isFocusing) this._focusBranch(node.slot);
+            else this._openProfile(node);
+        };
+        onWedge("click", (event, element, node) => {
+            if (!this.isDragging && performance.now() >= this.suppressClicksUntil) activate(node);
+        });
+        onWedge("keydown", (event, element, node) => {
+            if (!node.person || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing)
+                return;
+            if (event.key.toLowerCase() === "f") {
+                event.preventDefault();
+                this._focusBranch(node.slot);
+            } else if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                activate(node);
+            }
         });
     }
 
@@ -1010,12 +1100,12 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         if (!this.container) return;
         const tooltip = this.container.querySelector("#bcfc-tooltip");
         if (tooltip) {
+            tooltip.replaceChildren();
             tooltip.style.display = "none";
             tooltip.setAttribute("aria-hidden", "true");
         }
-        this.container
-            .querySelectorAll("[aria-describedby=bcfc-tooltip]")
-            .forEach((el) => el.removeAttribute("aria-describedby"));
+        this.tooltipTarget?.removeAttribute("aria-describedby");
+        this.tooltipTarget = null;
         this._restoreMixPanel();
     }
 
@@ -1039,14 +1129,16 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             .filter((country) => mix[country] > 0)
             .map((country) => `${country} ${(mix[country] * 100).toFixed(2)}%`)
             .join(" · ");
+        const marker = this._historicalMarker(flagCountry(node));
         const provenance =
             node.inference || (node.provenance === "explicit" ? `Explicit: ${node.base.reason}` : node.base.reason);
         return `
-            <strong>${this._escapeHtml(this._fullName(person))}</strong>
-            <div>WikiTree ID: ${this._escapeHtml(person?.Name || (identityWithheld(person) ? "Withheld by API" : person ? "Unavailable" : "No profile"))}</div>
-            ${person ? `<div>Born: ${this._escapeHtml(eventYear(person, "Birth"))} · Died: ${this._escapeHtml(eventYear(person, "Death"))}</div>` : ""}
+            <strong>${this._escapeHtml(this._branchName(node))}</strong>
+            ${this.settings.names === "full" ? `<div>WikiTree ID: ${this._escapeHtml(person?.Name || (identityWithheld(person) ? "Withheld by API" : person ? "Unavailable" : "No profile"))}</div>` : ""}
+            ${person && this.settings.names === "full" ? `<div>Born: ${this._escapeHtml(eventYear(person, "Birth"))} · Died: ${this._escapeHtml(eventYear(person, "Death"))}</div>` : ""}
             <div>Recorded birth location: ${this._escapeHtml(person?.BirthLocation || "Not recorded")}</div>
             <div>Resolved country: ${this._escapeHtml(node.displayCountry)}</div>
+            ${marker ? `<div>Representative flag: ${this._escapeHtml(marker)}. The design may date from a different period.</div>` : ""}
             ${this.settings.group !== "country" ? `<div>${GROUPINGS[this.settings.group]}: ${this._escapeHtml(node.displayGroup)}</div>` : ""}
             <div class="${node.inference ? "bcfc-tip-inferred" : ""}">${this._escapeHtml(provenance)}</div>
             <div class="bcfc-tip-mix">${this._escapeHtml(this._mixTitle())}: ${this._escapeHtml(composition)}</div>`;
@@ -1057,7 +1149,13 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         const country =
             flagCountry(node) === "UK" ? "UK, constituent country unknown" : node.displayCountry || "Unknown";
         const group = this.settings.group !== "country" ? `, ${node.displayGroup}` : "";
-        return `${this._fullName(person)}, ${country}${group}${node.inference ? ", inferred" : ""}.${this.isFocusing ? " Focus this branch." : person?.Name ? " Open WikiTree profile. Press F to focus this branch." : ""}`;
+        return `${this._branchName(node)}, ${country}${group}${node.inference ? ", inferred" : ""}.${this.isFocusing && person ? " Focus this branch." : person?.Name ? " Open WikiTree profile. Press F to focus this branch." : ""}`;
+    }
+
+    _inFocus(node) {
+        if (!this.focusSlot) return true;
+        const distance = node.generation - Math.floor(Math.log2(this.focusSlot));
+        return distance >= 0 && Math.floor(node.slot / 2 ** distance) === this.focusSlot;
     }
 
     _renderCountryPanels() {
@@ -1075,23 +1173,19 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         const note = this.container.querySelector("#bcfc-grouping-note");
         note.hidden = this.settings.group === "country" && !this._flagsActive();
         note.innerHTML = this._flagsActive()
-            ? 'Modern <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flags</a> identify countries. UK-only flags count under Unknown when the constituent country is unresolved. Unmapped places keep their colours.'
+            ? 'We use <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">modern flags</a> and representative flags for historical places. Designs may differ from those in use at birth. UK-only flags count under Unknown when the constituent country is unresolved. Unmapped places keep their colours.'
             : this.settings.group === "region"
               ? '<a href="https://unstats.un.org/unsd/methodology/m49/" target="_blank" rel="noopener">UN geographic regions</a>. UK and Ireland are Northern Europe. Historical states spanning regions use a broader label.'
               : "Geographic continents; North and South America are separate. Historical states without a clear assignment remain Other.";
-        const legendCountries = this.countries.filter(
-            (country) =>
-                country === "Unknown" ||
-                [...this.slots.values()].some(
-                    (node) =>
-                        node.displayGroup === country &&
-                        (!this.focusSlot ||
-                            (node.generation >= Math.floor(Math.log2(this.focusSlot)) &&
-                                Math.floor(
-                                    node.slot / 2 ** (node.generation - Math.floor(Math.log2(this.focusSlot)))
-                                ) === this.focusSlot))
-                )
-        );
+        const present = new Set(["Unknown"]);
+        let hasInferred = false;
+        for (const node of this.slots.values()) {
+            if (!this._inFocus(node)) continue;
+            present.add(node.displayGroup);
+            if (node.evidence === "inferred") hasInferred = true;
+        }
+        this.container.querySelector(".bcfc-inferred-key").hidden = !hasInferred;
+        const legendCountries = this.countries.filter((country) => present.has(country));
         this.app?.classList.toggle("bcfc-many-countries", legendCountries.length > 9);
         const escape = (value) => this._escapeHtml(value);
         // Keep the share bar and its key on the same palette, even when the fan uses flags.
@@ -1099,7 +1193,7 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         this.container.querySelector(".bcfc-legend-items").innerHTML = legendCountries
             .map(
                 (country) => `
-            <button type="button" class="bcfc-legend-item ${this.hiddenCountries.has(country) ? "bcfc-is-off" : ""}"
+            <button type="button" ${this._historicalMarker(country) ? `title="Representative flag: ${escape(historicalFlagLabel(country))}"` : ""} class="bcfc-legend-item ${this.hiddenCountries.has(country) ? "bcfc-is-off" : ""}"
                 data-country-toggle="${escape(country)}" aria-pressed="${!this.hiddenCountries.has(country)}">
                 <span class="bcfc-swatch" style="${this._swatch(country)}"></span><span>${escape(country)}</span>
             </button>`
@@ -1122,8 +1216,14 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             .join("");
     }
 
-    _updateMixPanel(mix, scope) {
+    _evidenceText(slot) {
+        const weights = this.model?.branchEvidence?.(slot);
+        return weights ? formatEvidence(weights) : "";
+    }
+
+    _updateMixPanel(mix, scope, slot = 1) {
         if (!this.container) return;
+        this.container.querySelector("#bcfc-evidence").textContent = this._evidenceText(slot);
         const normalized = this._normaliseMix(mix);
         const scopeEl = this.container.querySelector("#bcfc-mix-scope");
         if (scopeEl) {
@@ -1146,27 +1246,39 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             : `Ancestral birthplaces by ${this.settings.group}`;
     }
 
-    _renderHeader() {
+    _profileHeading() {
         const person = this._personById(this.rootId);
-        this.container.querySelector("#bcfc-profile-title").textContent = this._fullName(person);
+        const full = this.settings.names === "full";
+        const title = this.settings.names === "off" ? "Family tree" : this._personLabel(person);
         const birth = eventYear(person, "Birth");
         const death = eventYear(person, "Death");
-        const years = this.container.querySelector("#bcfc-profile-years");
-        years.hidden = birth === "Unknown" && death === "Unknown";
-        years.textContent =
-            birth !== "Unknown" && death !== "Unknown"
-                ? `${birth}–${death}`
-                : birth !== "Unknown"
-                  ? `b. ${birth}`
-                  : `d. ${death}`;
-        this.container.querySelector("#bcfc-profile-meta").textContent = [
-            person?.Name,
+        const years =
+            !full || (birth === "Unknown" && death === "Unknown")
+                ? ""
+                : birth !== "Unknown" && death !== "Unknown"
+                  ? `${birth}–${death}`
+                  : birth !== "Unknown"
+                    ? `b. ${birth}`
+                    : `d. ${death}`;
+        const summary = [
+            full ? person?.Name : null,
             `${this.settings.generations} generations`,
             `By ${this.settings.group}`,
-            this.settings.infer ? "Unknowns filled" : null,
+            this.settings.infer ? "Fill unknowns on" : null,
+            this.settings.inferUK ? "UK inference on" : null,
         ]
             .filter(Boolean)
             .join(" · ");
+        return { title, years, summary };
+    }
+
+    _renderHeader() {
+        const heading = this._profileHeading();
+        this.container.querySelector("#bcfc-profile-title").textContent = heading.title;
+        const years = this.container.querySelector("#bcfc-profile-years");
+        years.hidden = !heading.years;
+        years.textContent = heading.years;
+        this.container.querySelector("#bcfc-profile-meta").textContent = heading.summary;
     }
 
     _setPresentation(isPresenting) {
@@ -1203,10 +1315,6 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         return personLabel(person, this.settings.names);
     }
 
-    _fullName(person) {
-        return fullName(person);
-    }
-
     _personById(id) {
         if (!id) return null;
         return this.peopleById[String(id)] || this.peopleById[id] || null;
@@ -1216,7 +1324,6 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
         if (!this.container) return;
         const status = this.container.querySelector("#bcfc-status");
         const generationSelect = this.container.querySelector("#bcfc-generations");
-        const presentButton = this.container.querySelector("#bcfc-present");
         if (status) {
             status.textContent = message || "";
             status.classList.toggle("bcfc-is-error", isError);
@@ -1224,9 +1331,23 @@ window.BirthCountryFanChartView = class BirthCountryFanChartView extends View {
             status.classList.toggle("bcfc-is-idle", !isLoading && !isError);
         }
         if (generationSelect) generationSelect.disabled = isLoading;
-        if (presentButton) presentButton.disabled = isLoading || isError || !this.model;
+        const retry = this.container.querySelector("#bcfc-retry");
+        const lostFocus = retry === document.activeElement;
+        retry.hidden = !this.retryDepth;
+        if (this.retryDepth) retry.textContent = `Retry ${this.retryDepth} generations`;
+        if (lostFocus && retry.hidden) this.container.querySelector("#bcfc-status").focus({ preventScroll: true });
+        this.container.querySelector(".bcfc-results").hidden = !this.model;
+        this.container.querySelector("#bcfc-focus-mode").disabled = !this.model;
+        this.container.querySelector("#bcfc-compare").disabled = !this.model;
+        this.container.querySelector("#bcfc-review-toggle").disabled = !this.model;
+        this._syncExportControls();
+    }
+
+    _syncExportControls() {
+        const disabled = !!this.pendingDepth || !this.model || !!this.flagsLoading;
+        this.container.querySelector("#bcfc-present").disabled = disabled;
         this.container.querySelectorAll("[data-export]").forEach((button) => {
-            button.disabled = isLoading || isError || !this.model || this.isExporting;
+            button.disabled = disabled || this.isExporting;
         });
     }
 
