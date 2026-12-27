@@ -1064,12 +1064,17 @@
   background-color: #ffffff33;
 }
 .fn3d .fn3d-statistics .fn3d-play-history,
+.fn3d .fn3d-statistics .fn3d-play-moves,
 .fn3d .fn3d-statistics .btn[aria-pressed="true"] {
   border-color: #fcb815;
   background-color: #fcb81533;
 }
-.fn3d .fn3d-statistics .fn3d-play-history:hover {
+.fn3d .fn3d-statistics .fn3d-play-history:hover,
+.fn3d .fn3d-statistics .fn3d-play-moves:hover {
   background-color: #fcb81566;
+}
+.fn3d-play-text {
+  margin: 6px 0 0;
 }
 .fn3d-births-head {
   display: flex;
@@ -1127,12 +1132,12 @@
 }
 .fn3d-topics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, auto);
   gap: 4px;
 }
 .fn3d .fn3d-topics button {
   margin: 0;
-  padding: 5px 4px;
+  padding: 5px 2px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: #ffffff0f;
@@ -1309,6 +1314,13 @@
   color: #f1f5ee;
   font-size: 12px;
 }
+.fn3d-heading i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
 .fn3d-heading.fn3d-gold {
   color: #ffd45e;
 }
@@ -1416,6 +1428,10 @@
   background: #ffd45e;
   color: #12251e;
   text-shadow: none;
+}
+/* The links that it explains aren't there on the map. */
+.fn3d-stage:has(.fn3d-on-map:not([hidden])) .fn3d-legend {
+  display: none;
 }
 /* The key is out of the way of the player. */
 .fn3d-stage:has(.fn3d-player:not([hidden])) .fn3d-legend {

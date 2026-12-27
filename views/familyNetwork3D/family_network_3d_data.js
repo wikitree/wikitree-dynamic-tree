@@ -11,6 +11,8 @@ const WT_PLUS_SEARCH = `https://plus.wikitree.com/function/WTWebProfileSearch/${
 export const MAX_PEOPLE = 8000; // a search that finds more people than this is not loaded at all, to spare the server
 const KEYS_PER_REQUEST = 1000; // the most that getPeople takes
 const KEYS_WITH_BIOS = 500; // with the biographies, more than this at once takes too long
+const FEWEST_KEYS = 125; // if WikiTree doesn't answer, it is asked for half as many at a time, down to this
+const PAUSE = 2000; // in milliseconds, before it is asked again
 const REQUESTS_AT_ONCE = 3; // to WikiTree, not WikiTree+
 const NUCLEAR_LIMIT = 1000; // the most relatives getPeople returns at once
 const PARENTS_PER_REQUEST = 100; // the most that getPeople takes when it looks for relatives
@@ -115,10 +117,39 @@ export function familyOf({ Father, Mother }) {
     return [Father, Mother].filter((id) => Number(id) > 0).join("|");
 }
 
+/** Whoever of these was born first, leaving out those without a year of birth; or null. */
+function firstBornOf(children) {
+    let first = null;
+    for (const child of children) {
+        if (child && yearOf(child.BirthDate) && !(first?.BirthDate <= child.BirthDate)) first = child;
+    }
+    return first;
+}
+
 const PRIVATE_ID = -1e9; // far from the small negative numbers that WikiTree gives to private people
 
 /** Something to tell the person using the app, rather than a fault. */
 export class SearchError extends Error {}
+
+/** WikiTree didn't answer, or only with an error page. */
+class BusyError extends SearchError {
+    constructor(cause) {
+        super(
+            navigator.onLine
+                ? "WikiTree didn't answer, even when asked again. It may be busy: please try again in a few minutes, or choose a smaller search."
+                : "You seem to be offline.",
+            { cause }
+        );
+        console.warn("WikiTree didn't answer.", cause);
+    }
+}
+
+/** Waits a little, or until the search is cancelled. */
+const pause = (signal) =>
+    new Promise((resolve) => {
+        setTimeout(resolve, PAUSE);
+        signal?.addEventListener("abort", resolve, { once: true });
+    });
 
 /**
  * "18", "17-19", "17, 18", "18th", "1700s" or "1650-1820" as century numbers, sorted.
@@ -253,9 +284,11 @@ export class NetworkData {
         this.groups = new Map(); // WikiTree ID of the group's first person => [profile]
         this.searched = new Set(); // the profiles whose IDs were asked for
         this.familySizes = new Map(); // familyOf => how many children there are on WikiTree, once they have been counted
+        this.firstBorn = new Map(); // Id => someone's first child, or null, if WikiTree had to be asked
         this.extraLinks = []; // {source, target, type}, for steps of a connection that nothing else shows
         this.steps = new Map(); // Id => how many degrees or generations away someone is, if that is known
         this.completeTo = 0; // everyone who is up to this many steps away has been loaded
+        this.shownTo = 0; // and everyone who is here: fewer than that if a smaller search is shown
         this.privateCount = 0;
         this.details = new Map(); // profile => a promise of more about them
         this.show = "relatives"; // or "ancestors" or "descendants" of the people searched for
@@ -265,8 +298,20 @@ export class NetworkData {
         this.savedDate = ""; // when the file was saved, if this came from one
     }
 
-    async request(params, signal = this.signal) {
-        const data = await WikiTreeAPI.postToAPI({ appId: APP_ID, ...params }, signal);
+    /** Asks WikiTree, and asks again after a pause if it doesn't answer. Throws a BusyError if it still doesn't. */
+    async request(params, signal = this.signal, tries = 2) {
+        let data;
+        try {
+            data = await WikiTreeAPI.postToAPI({ appId: APP_ID, ...params }, signal);
+        } catch (error) {
+            // An error page from the server lacks what lets the browser read it, so that is a TypeError here, as when offline.
+            const isBusy =
+                error instanceof TypeError || error instanceof SyntaxError || /Status: 5\d\d/.test(error.message);
+            if (!isBusy || signal?.aborted) throw error;
+            if (tries <= 1) throw new BusyError(error);
+            await pause(signal);
+            return this.request(params, signal, tries - 1);
+        }
         const result = data?.[0];
         if (!result) throw new Error("Unexpected answer from WikiTree.");
         if (
@@ -321,45 +366,89 @@ export class NetworkData {
             const parent = family.split("|")[0];
             byParent.set(parent, [...(byParent.get(parent) || []), family]);
         }
-        const parents = [...byParent.keys()];
+        await this.askForChildren(
+            [...byParent.keys()],
+            "Id,Father,Mother",
+            (child) => families.get(familyOf(child))?.add(Number(child.Id)),
+            (parents) => {
+                for (const family of parents.flatMap((parent) => byParent.get(parent))) {
+                    this.familySizes.set(family, families.get(family).size || 1);
+                }
+            },
+            onProgress,
+            signal
+        );
+    }
+
+    /** Those with children here who may have others who aren't here, so that nobody can tell yet which was the first. */
+    withUnknownChildren(people) {
+        return people.filter(
+            (p) =>
+                !p.isPrivate &&
+                !this.firstBorn.has(p.Id) &&
+                // The children of those nearer than the furthest have all been loaded.
+                !(this.show !== "ancestors" && this.steps.get(p.Id) < this.shownTo) &&
+                this.kin.childrenOf(p, true).length
+        );
+    }
+
+    /** Asks WikiTree for the children of those people, and keeps the first of each in firstBorn. */
+    async findFirstChildren(people, onProgress, signal) {
+        const wanted = new Map(this.withUnknownChildren(people).map((p) => [p.Id, null]));
+        await this.askForChildren(
+            [...wanted.keys()],
+            "Id,Father,Mother,BioFather,BioMother,BirthDate,DataStatus",
+            (child) => {
+                for (const { id, biological } of parentsOf(child)) {
+                    if (biological && wanted.has(id)) wanted.set(id, firstBornOf([wanted.get(id), child]));
+                }
+            },
+            (parents) => parents.forEach((id) => this.firstBorn.set(id, wanted.get(id))),
+            onProgress,
+            signal
+        );
+    }
+
+    /** The first of someone's own children whose year of birth is known, here or not; or null. */
+    firstChildOf(person) {
+        return firstBornOf([this.firstBorn.get(person.Id), ...this.kin.childrenOf(person, true)]);
+    }
+
+    /**
+     * Asks WikiTree for all the children of these people.
+     * @param {(number|string)[]} parents their numbers
+     * @param {string} fields
+     * @param {(person: object) => void} onPerson told of each child, and of the parents too
+     * @param {(parents: (number|string)[]) => void} onDone told whose children have all been given
+     */
+    async askForChildren(parents, fields, onPerson, onDone, onProgress, signal) {
         const batches = [];
         for (let i = 0; i < parents.length; i += PARENTS_PER_REQUEST) {
             batches.push(parents.slice(i, i + PARENTS_PER_REQUEST));
         }
         let done = 0;
-        const worker = async () => {
-            while (batches.length) {
-                const keys = batches.shift();
-                try {
-                    let more = true;
-                    for (let page = 0; more && page < MAX_PAGES; page++) {
-                        const result = await this.request(
-                            {
-                                action: "getPeople",
-                                keys: keys.join(","),
-                                fields: "Id,Father,Mother",
-                                descendants: 1,
-                                limit: NUCLEAR_LIMIT,
-                                start: page * NUCLEAR_LIMIT,
-                            },
-                            signal
-                        );
-                        const found = Object.values(result.people || {});
-                        for (const child of found) families.get(familyOf(child))?.add(Number(child.Id));
-                        more = found.length > 0 && /^Maximum number/i.test(result.status || "");
-                    }
-                } catch (error) {
-                    batches.length = 0; // so that the other workers stop too
-                    throw error;
-                }
-                for (const family of keys.flatMap((parent) => byParent.get(parent))) {
-                    this.familySizes.set(family, families.get(family).size || 1);
-                }
-                done += keys.length;
-                onProgress(done, parents.length);
+        await this.atOnce(batches, async (keys) => {
+            let more = true;
+            for (let page = 0; more && page < MAX_PAGES; page++) {
+                const result = await this.request(
+                    {
+                        action: "getPeople",
+                        keys: keys.join(","),
+                        fields,
+                        descendants: 1,
+                        limit: NUCLEAR_LIMIT,
+                        start: page * NUCLEAR_LIMIT,
+                    },
+                    signal
+                );
+                const found = Object.values(result.people || {});
+                found.forEach(onPerson);
+                more = found.length > 0 && /^Maximum number/i.test(result.status || "");
             }
-        };
-        await Promise.all(Array.from({ length: Math.min(REQUESTS_AT_ONCE, batches.length) }, worker));
+            onDone(keys);
+            done += keys.length;
+            onProgress(done, parents.length);
+        });
     }
 
     addPeople(profiles) {
@@ -469,6 +558,7 @@ export class NetworkData {
         const nearest = [...found.keys()].sort((a, b) => found.get(a) - found.get(b)).slice(0, MAX_PEOPLE);
         this.truncated = more || nearest.length < found.size;
         this.completeTo = more ? -1 : this.truncated ? found.get(nearest.at(-1)) - 1 : degrees;
+        this.shownTo = this.completeTo;
         const missing = nearest.filter((id) => !this.people.has(id));
         if (missing.length) await this.loadPeople(missing);
         if (show === "relatives") await this.findLeftOut();
@@ -559,9 +649,10 @@ export class NetworkData {
      * @param {boolean} spouses as for loadIds
      */
     within(steps, spouses) {
-        const { onStatus, signal, show, withoutBios, privateCount, familySizes, details, completeTo } = this;
+        const { onStatus, signal, show, withoutBios, privateCount, familySizes, firstBorn, details, completeTo } = this;
         const data = new NetworkData(onStatus, signal);
-        Object.assign(data, { show, withoutBios, privateCount, familySizes, details, completeTo, steps: this.steps });
+        Object.assign(data, { show, withoutBios, privateCount, familySizes, firstBorn, details, completeTo });
+        Object.assign(data, { steps: this.steps, shownTo: steps });
         const add = (person) => {
             data.people.set(person.Id, person);
             if (!person.isPrivate) data.byName.set(normaliseId(person.Name), person);
@@ -636,7 +727,7 @@ export class NetworkData {
     async loadPeople(ids) {
         // Never some with and some without.
         this.withoutBios ||= ids.length > MANY_PEOPLE;
-        const size = this.withoutBios ? KEYS_PER_REQUEST : KEYS_WITH_BIOS;
+        let size = this.withoutBios ? KEYS_PER_REQUEST : KEYS_WITH_BIOS;
         const batches = [];
         for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
         const fields = this.withoutBios ? PROFILE_FIELDS : `${PROFILE_FIELDS},Bio`;
@@ -644,17 +735,29 @@ export class NetworkData {
         const report = () =>
             this.onStatus(`Loading profiles: ${done.toLocaleString("en")} of ${ids.length.toLocaleString("en")}…`);
         report();
-        await this.atOnce(batches, async (keys) => {
-            const result = await this.request({
-                action: "getPeople",
-                keys: keys.join(","),
-                fields,
-                limit: size,
-            });
-            this.addPeople(Object.values(result.people || {}));
-            done += keys.length;
-            report();
-        });
+        const load = async (keys) => {
+            if (keys.length > size) {
+                const half = Math.ceil(keys.length / 2);
+                await load(keys.slice(0, half));
+                await load(keys.slice(half));
+                return;
+            }
+            const params = { action: "getPeople", keys: keys.join(","), fields, limit: keys.length };
+            try {
+                const result = await this.request(params, this.signal, 1);
+                this.addPeople(Object.values(result.people || {}));
+                done += keys.length;
+                report();
+            } catch (error) {
+                if (!(error instanceof BusyError) || keys.length <= FEWEST_KEYS) throw error;
+                // The rest will be asked for in smaller numbers too.
+                size = Math.min(size, Math.max(Math.ceil(keys.length / 2), FEWEST_KEYS));
+                this.onStatus("WikiTree didn't answer. Asking again, for fewer profiles at a time…");
+                await pause(this.signal);
+                await load(keys);
+            }
+        };
+        await this.atOnce(batches, load);
     }
 
     /**
@@ -814,7 +917,7 @@ export class NetworkData {
 
     /** Ahnentafel numbers for ancestors, and d'Aboville numbers for descendants, from the first person searched for. */
     addNumbers() {
-        this.numbers = new Map(); // profile => {numbers, more}
+        this.numbers = new Map(); // profile => {numbers, total}
         this.root = this.searched.values().next().value || null;
         if (!this.root) return;
         if (this.show === "ancestors") this.numbers = this.kin.ahnentafel(this.root);

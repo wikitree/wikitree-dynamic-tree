@@ -11,7 +11,10 @@
 import { count } from "./family_network_3d_dom.js";
 import { MONTHS } from "./family_network_3d_statistics.js";
 
-const GOLD = "#fcb815";
+export const FEMALE = "#ff9ec0"; // as the dots, as are the next two
+export const MALE = "#8fb8ff";
+export const OTHER = "#cfd9c8";
+export const GOLD = "#fcb815";
 const GRID = "#3d6353";
 const FRONT = [0, -1, 0.3];
 const MAX_ROW = 8; // more towers than this are easier to read in two rows
@@ -162,70 +165,100 @@ function monthsShape({ months }, gap) {
     return { spots, headings, lines, direction: [0, -1, 0.85] };
 }
 
-/** Everyone by the year they were born, from left to right, and the age they reached, going up; with the average in gold. */
-function livesShape({ facts }, gap) {
-    const aged = facts.filter((f) => f.age !== null);
+/**
+ * Everyone by a year, from left to right, and an age, going up; with lines for the averages.
+ * @param {{person: object, year: number, age: number}[]} points
+ * @param {object} scale
+ * @param {[number, number]} scale.ages the lowest and the highest
+ * @param {number} scale.step between the ages that are written beside the chart
+ * @param {{points: object[], colour: string, look: object, below: boolean}[]} averages the lines; `look` is for the numbers
+ */
+function agesChart(points, { ages: [low, high], step }, averages, gap) {
     const spots = new Map();
     const headings = [];
-    if (!aged.length) return { spots, headings, lines: [], direction: FRONT };
-    const years = aged.map((f) => f.born);
+    if (!points.length) return { spots, headings, lines: [], direction: FRONT };
+    const years = points.map((p) => p.year);
     const [first, last] = [Math.min(...years), Math.max(...years)];
     const spacing = last - first > 600 ? 100 : last - first > 250 ? 50 : last - first > 80 ? 25 : 10;
     const from = Math.floor(first / spacing) * spacing;
     const to = Math.max(Math.ceil((last + 1) / spacing) * spacing, from + spacing);
-    const tall = Math.max(26, Math.sqrt(aged.length) * 1.1) * gap;
+    const tall = Math.max(26, Math.sqrt(points.length) * 1.1) * gap;
     const wide = tall * 1.9;
     const x = (year) => ((year - from) / (to - from) - 0.5) * wide;
-    const z = (age) => (age / 100) * tall;
+    const z = (age) => ((age - low) / (high - low)) * tall;
 
     // Where people would be in the same spot, they stand behind each other.
     const taken = new Map();
-    for (const { person, born, age } of aged) {
-        const cell = `${Math.round(x(born) / gap)} ${Math.round(z(age) / gap)}`;
+    for (const { person, year, age } of points) {
+        const cell = `${Math.round(x(year) / gap)} ${Math.round(z(age) / gap)}`;
         const behind = taken.get(cell) || 0;
         taken.set(cell, behind + 1);
-        spots.set(person, [x(born), behind * gap, z(age)]);
+        spots.set(person, [x(year), behind * gap, z(age)]);
     }
     const back = Math.max(...taken.values()) * gap;
     const grid = [];
-    for (let age = 0; age <= 100; age += 20) {
+    for (let age = low; age <= high; age += step) {
         grid.push(x(from), back, z(age), x(to), back, z(age));
         headings.push({
             text: String(age),
-            note: age === 100 ? "years old" : "",
+            note: age === high ? "years old" : "",
             at: [x(from) - gap * 2, back, z(age)],
         });
     }
     for (let year = from; year <= to; year += spacing) {
-        grid.push(x(year), back, 0, x(year), back, z(100));
+        grid.push(x(year), back, 0, x(year), back, z(high));
         headings.push({ text: String(year), note: "", at: [x(year), 0, -gap * 2.5] });
     }
-    const averages = [];
-    for (let year = from; year < to; year += spacing) {
-        const here = aged.filter((f) => f.born >= year && f.born < year + spacing);
-        if (here.length < 5) continue; // too few to mean anything
-        const average = here.reduce((sum, f) => sum + f.age, 0) / here.length;
-        averages.push([x(year + spacing / 2), -gap, z(average)]);
-        headings.push({
-            text: String(Math.round(average)),
-            note: "",
-            gold: true,
-            at: [x(year + spacing / 2), -gap, z(average) + gap],
-        });
+    const lines = [{ points: grid, colour: GRID, width: 1 }];
+    for (const { points: some, colour, look, below } of averages) {
+        const path = [];
+        for (let year = from; year < to; year += spacing) {
+            const here = some.filter((p) => p.year >= year && p.year < year + spacing);
+            if (here.length < 5) continue; // too few to mean anything
+            const average = here.reduce((sum, p) => sum + p.age, 0) / here.length;
+            const middle = x(year + spacing / 2);
+            path.push([middle, -gap, z(average)]);
+            headings.push({
+                text: String(Math.round(average)),
+                note: "",
+                ...look,
+                at: [middle, -gap, z(average) + (below ? -gap * 2.5 : gap)],
+            });
+        }
+        lines.push({ points: path.slice(1).flatMap((p, i) => [...path[i], ...p]), colour, width: 4 });
     }
-    return {
-        spots,
-        headings,
-        lines: [
-            { points: grid, colour: GRID, width: 1 },
-            { points: averages.slice(1).flatMap((p, i) => [...averages[i], ...p]), colour: GOLD, width: 4 },
-        ].filter((line) => line.points.length),
-        direction: [0.12, -1, 0.12],
-    };
+    return { spots, headings, lines: lines.filter((line) => line.points.length), direction: [0.12, -1, 0.12] };
+}
+
+/** The year people were born and the age they reached, with the average in gold. */
+function livesShape({ facts }, gap) {
+    const points = facts.filter((f) => f.age !== null).map(({ person, born, age }) => ({ person, year: born, age }));
+    return agesChart(points, { ages: [0, 100], step: 20 }, [{ points, colour: GOLD, look: { gold: true } }], gap);
+}
+
+/** The year something happened to people and how old they were, with an average for the women and one for the men. */
+function eventShape({ ages }, gap) {
+    const oldest = Math.max(50, ...ages.map((p) => p.age));
+    const averages = [
+        ["female", FEMALE],
+        ["male", MALE],
+    ].map(([gender, colour]) => ({
+        points: ages.filter((p) => p.gender === gender),
+        colour,
+        look: { tint: colour, rank: 1 },
+        below: gender === "female", // women were usually younger
+    }));
+    const shape = agesChart(ages, { ages: [10, Math.ceil(oldest / 10) * 10], step: 10 }, averages, gap);
+    const colours = new Map(
+        ages.map(({ person, gender }) => [person, { female: FEMALE, male: MALE }[gender] || OTHER])
+    );
+    return { ...shape, colours };
 }
 
 const SHAPES = {
     lives: livesShape,
+    weddings: ({ weddings }, gap) => eventShape(weddings, gap),
+    parents: ({ firstChildren }, gap) => eventShape(firstChildren, gap),
     names: namesShape,
     places: placesShape,
     months: monthsShape,

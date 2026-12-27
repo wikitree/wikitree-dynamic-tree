@@ -20,15 +20,15 @@ import {
     normaliseId,
 } from "./family_network_3d_data.js";
 import { count, make } from "./family_network_3d_dom.js";
-import { exportData, toJson, toWikitable, downloadSheet } from "./family_network_3d_export.js";
+import { exportData, exportPaths, toJson, toWikitable, downloadSheet } from "./family_network_3d_export.js";
 import { StatisticsPanel } from "./family_network_3d_panel.js";
 import { dnaPick, linesPick, pathPick, placeColours } from "./family_network_3d_picks.js";
 import { BRICK_WALLS, NetworkScene, loadThree } from "./family_network_3d_scene.js";
+import { MOST, USUAL, distance, keepSetting, loadSettings, settingsIn } from "./family_network_3d_settings.js";
 import { RELATIONS, template } from "./family_network_3d_template.js";
 
-const USUAL = { degrees: 3, ancestors: 6, descendants: 4 }; // how far to look for each, unless another number is chosen
-const MOST = { degrees: 7, ancestors: 25, descendants: 10 }; // what getPeople allows, or the CC7
 const RELATIVE_MODES = ["relatives", "ancestors", "descendants"];
+const NUMBERED = { ancestors: ["ancestor", "ancestors"], descendants: ["descendant", "descendants"] }; // who have numbers
 // For the dots when several groups are shown: chosen to stay as distinct as possible for colour-blind people too. They
 // aren't repeated, since two groups of the same colour would look like one.
 const GROUP_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -79,12 +79,24 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
     }
 
     async init(container_selector, person_id, params = {}) {
-        // The registry calls init again, without close, when Go is pressed for the same view.
-        this.close();
         const container = document.querySelector(container_selector);
+        // The person chosen at the top of the page.
+        const name = window.wtViewRegistry?.getCurrentWtId() || String(person_id);
+        // The registry empties the container and calls init again, without close, when GO is pressed for the same view.
+        // Then only the person changes: the tab and the settings stay as they are.
+        if (this.root && openedWithGo()) {
+            container.append(this.root);
+            this.changePerson(name);
+            await this.search(this.readForm());
+            return;
+        }
+        this.close();
         container.innerHTML = template(USUAL, MOST);
         this.root = container.querySelector(".fn3d");
-        this.wallsShown = false;
+        const link = openedWithGo() ? {} : params;
+        this.settings = { ...loadSettings(), ...settingsIn(link) };
+        this.linked = { statistics: link.statistics, born: link.born }; // to be opened once there are people
+        this.addressed = {}; // the search in the address of the page
         this.dna = null; // {kind, person}, or {kind: "test", people, text}
         this.connection = null; // the people from one to the other, once they are known
         this.statistics = new StatisticsPanel(this.root, {
@@ -94,25 +106,52 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
                 this.showConnect(false);
                 this.showDna(null);
             },
+            onChange: () => this.showAddress(),
         });
         this.addEvents();
+        this.showSettings();
 
-        // Start from the person chosen at the top of the page.
-        const name = window.wtViewRegistry?.getCurrentWtId() || String(person_id);
-        this.writeForm({ ids: name, ...(openedWithGo() ? {} : params) }, !openedWithGo() && !params.ids);
+        this.writeForm({ ids: name, ...link }, !openedWithGo() && !params.ids);
         await this.search(this.readForm());
     }
 
+    /** Puts the person chosen at the top of the page in the tab that is open, or in the first one if it has no IDs. */
+    changePerson(name) {
+        if (this.mode === "matches") this.setMode("relatives");
+        const { ids, from } = this.$(".fn3d-search").elements;
+        const box = this.mode === "connection" ? from : ids;
+        // The others in the list stay if it starts with this person already.
+        if (idList(box.value)[0] !== normaliseId(name)) box.value = name;
+    }
+
+    /** Sets everything that is kept between visits. The choice of DNA waits for the people: see showResults. */
+    showSettings() {
+        const { ancestors, descendants, spouses, walls, repeats, places } = this.settings;
+        const { elements } = this.$(".fn3d-search");
+        elements.ancestors.value = ancestors;
+        elements.descendants.value = descendants;
+        elements.spouses.checked = spouses;
+        this.showWalls(walls);
+        this.showRepeats(repeats);
+        this.$(".fn3d-places").value = places;
+        this.showPlaces();
+    }
+
+    keep(name, value) {
+        this.settings = { ...this.settings, [name]: value };
+        keepSetting(name, value);
+    }
+
     /**
-     * Fills in the boxes from a search.
+     * Fills in the boxes from a search. An address leaves out the usual numbers, so they count for more there than those kept.
      * @param {object} search as readForm gives it, or from an address or a file
      * @param {boolean} preferWords whether a place, a surname or a category counts for more than the IDs
      */
     writeForm(search, preferWords = !search.ids) {
         const { elements } = this.$(".fn3d-search");
         const text = (value) => String(value ?? "").trim();
-        const inRange = (value, most, usual) => (value >= 1 && value <= most ? Math.round(value) : usual);
-        const byWords = preferWords && [search.place, search.surname, search.category].some(text);
+        const byWords =
+            search.show === "matches" || (preferWords && [search.place, search.surname, search.category].some(text));
         const show = search.show === "connection" || RELATIVE_MODES.includes(search.show) ? search.show : "relatives";
         const mode = byWords ? "matches" : show;
         for (const key of ["place", "surname", "centuries", "category"])
@@ -121,11 +160,9 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         elements.ids.value = byWords ? "" : mode === "connection" ? from.trim() : text(search.ids);
         elements.from.value = byWords ? "" : from.trim();
         elements.to.value = mode === "connection" ? to.trim() : "";
-        elements.degrees.value = inRange(search.degrees, MOST.degrees, USUAL.degrees);
-        for (const kind of ["ancestors", "descendants"]) {
-            elements[kind].value = inRange(mode === kind ? search.generations : 0, MOST[kind], USUAL[kind]);
-        }
-        elements.spouses.checked = text(search.spouses) !== "0";
+        elements.degrees.value = distance("degrees", search.degrees);
+        if (mode === "ancestors" || mode === "descendants") elements[mode].value = distance(mode, search.generations);
+        if (mode === "descendants") elements.spouses.checked = text(search.spouses) !== "0";
         elements.relation.value = RELATIONS[search.relation] ? search.relation : 0;
         this.setMode(mode);
     }
@@ -159,14 +196,36 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         }
     }
 
-    /** Puts a search in the address, and its first person in the box at the top of the page. */
-    showAddress(search) {
-        const [first] = idList(search.ids || "");
+    /** Puts the first person of a search in the box at the top of the page. */
+    showPerson({ ids }) {
+        const [first] = idList(ids || "");
         const box = document.querySelector("#wt-id-text");
         if (first && box) box.value = first;
+    }
+
+    /**
+     * Puts the tab that is open with its settings, and what is shown in the graph, in the address.
+     * @param {object} search from readForm; the one that is there already if only the graph has changed
+     */
+    showAddress(search = this.addressed) {
+        this.addressed = search;
         const name = window.wtViewRegistry?.getCurrentWtId();
+        if (!this.root || !name) return;
+        const { place, surname, category } = search;
+        // Until there are people, what a link or the settings kept ask for is still to come.
+        const waiting = !this.data;
+        const dna = waiting ? this.settings.dna : this.dna?.kind;
+        const shown = {
+            show: search.show || (place || surname || category ? "" : "matches"),
+            ids: search.ids?.replace(/^,|,$/g, ""),
+            walls: this.$(".fn3d-walls").checked ? "1" : "",
+            repeats: NUMBERED[search.show] && this.repeatsShown ? "1" : "",
+            places: this.$(".fn3d-places").value,
+            dna: dna === "test" ? "" : dna,
+            ...(waiting || this.linked ? this.linked : this.statistics.state),
+        };
         const generations = USUAL[search.show];
-        if (name) showInAddress(name, search, { show: "relatives", degrees: USUAL.degrees, generations });
+        showInAddress(name, { ...search, ...shown }, { show: "relatives", degrees: USUAL.degrees, generations });
     }
 
     close() {
@@ -221,16 +280,23 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             if (mode === "connection") from.value = idList(ids.value)[0] || from.value;
             else if (this.mode === "connection") ids.value = from.value || ids.value;
             this.setMode(mode);
+            this.showAddress(this.readForm());
         });
         form.addEventListener("submit", (event) => {
             event.preventDefault();
             this.search(this.readForm());
         });
+        form.addEventListener("change", ({ target }) => {
+            if (target.name === "ancestors" || target.name === "descendants")
+                this.keep(target.name, Number(target.value));
+            else if (target.name === "spouses") this.keep("spouses", target.checked);
+        });
         // Fewer degrees or generations of what has been loaded can be shown at once.
         form.addEventListener("change", (event) => {
-            if (!["degrees", "ancestors", "descendants", "spouses"].includes(event.target.name) || this.loading) return;
+            if (!["degrees", "ancestors", "descendants", "spouses", "relation"].includes(event.target.name)) return;
             const search = this.readForm();
-            if (this.isLoaded(search)) this.showLoaded(search);
+            if (!this.loading && this.isLoaded(search)) this.showLoaded(search);
+            else this.showAddress(search);
         });
         this.$(".fn3d-clear").addEventListener("click", () => this.clear());
         this.$(".fn3d-save").addEventListener("click", () => this.save());
@@ -273,10 +339,24 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             if (zoom === "reset") this.scene.resetView();
             else this.scene.zoom(Number(zoom));
         });
-        this.$(".fn3d-walls").addEventListener("change", (event) => this.showWalls(event.target.checked));
-        this.$(".fn3d-places").addEventListener("change", () => this.showPlaces());
+        this.$(".fn3d-walls").addEventListener("change", (event) => {
+            this.keep("walls", event.target.checked);
+            this.showWalls(event.target.checked);
+            this.showAddress();
+        });
+        this.$(".fn3d-repeats").addEventListener("change", (event) => {
+            this.keep("repeats", event.target.checked);
+            this.showRepeats(event.target.checked);
+            this.showAddress();
+        });
+        this.$(".fn3d-places").addEventListener("change", (event) => {
+            this.keep("places", event.target.value);
+            this.showPlaces();
+            this.showAddress();
+        });
         this.$(".fn3d-dna").addEventListener("change", (event) => {
             const kind = event.target.value;
+            this.keep("dna", kind);
             this.showDna(kind ? { kind, person: this.data?.root } : null);
         });
         this.$(".fn3d-key-btn").addEventListener("click", () => {
@@ -302,7 +382,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.$(".fn3d-status").textContent = message;
     }
 
-    /** Empties everything, and stops a search that is still running. */
+    /** Empties everything except the settings that are kept, and stops a search that is still running. */
     clear() {
         this.loading?.abort();
         this.loading = null;
@@ -311,11 +391,11 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         for (const form of this.root.querySelectorAll("form")) form.reset();
         this.$(".fn3d-sort").value = "size";
         this.$(".fn3d-bio").checked = true;
-        this.showWalls(false);
-        this.$(".fn3d-places").value = "";
+        this.showSettings();
         this.showLoading(false);
         this.setStatus("");
-        this.showAddress({});
+        this.linked = null;
+        this.showAddress(this.readForm());
         this.$("[data-modes]:not([hidden]) input").focus();
     }
 
@@ -358,6 +438,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             return;
         }
 
+        this.showPerson(search);
         this.showAddress(search);
         this.loaded = null;
         this.clearResults();
@@ -435,7 +516,14 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.data = data;
         this.showGroups();
         if (groupNames.length) await this.drawGroups(groupNames);
+        const { linked } = this;
+        if (this.data === data) this.linked = null;
         if (this.connection) this.showConnection();
+        else if (linked?.statistics && this.data === data && this.statistics.openAt(linked));
+        else if (this.settings.dna && this.scene && this.data === data)
+            // Statistics and Connect turn it off, but only until the next search.
+            this.showDna({ kind: this.settings.dna, person: data.root });
+        if (this.data === data) this.showAddress();
         if (scroll) this.scrollToChart();
     }
 
@@ -475,6 +563,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         const { data, search, shownGroups } = loaded;
         this.writeForm(search);
         this.searchedFor = search;
+        this.showPerson(search);
         this.showAddress(search);
         if (search.show === "connection") {
             const [from, to] = idList(search.ids || "").map((id) => data.byName.get(id));
@@ -486,7 +575,8 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
     async export(format) {
         const message = this.$(".fn3d-exported");
         const everyone = this.$(".fn3d-export select").value === "all";
-        const exported = exportData(this.data, this.groupInfo, everyone ? null : this.shownGroups);
+        const groupNames = everyone ? null : this.shownGroups;
+        const exported = exportData(this.data, this.groupInfo, groupNames);
         const who = count(exported.people.length, "person", "people");
         if (!exported.people.length) {
             message.textContent = "No groups are shown. Tick a group, or choose “everyone found”.";
@@ -497,11 +587,20 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             } catch (error) {
                 message.textContent = `The wikitable couldn't be copied: ${error.message}`;
             }
-        } else {
+        } else if (format === "json") {
             // Not the name of a saved file, which is JSON too, but which only Load can use.
-            if (format === "json") this.download(toJson(exported, this.searchedFor), `${this.fileName()}_export.json`);
-            else downloadSheet(exported, `${this.fileName()}.xlsx`);
+            this.download(toJson(exported, this.searchedFor), `${this.fileName()}_export.json`);
             message.textContent = `${who} exported.`;
+        } else {
+            message.textContent = "Making the spreadsheet…"; // the page can't change again until it's done
+            const { data } = this;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            if (this.data !== data) return;
+            const paths = exportPaths(data, groupNames);
+            downloadSheet(exported, paths, `${this.fileName()}.xlsx`);
+            const all = !paths || paths.rows.length === paths.total ? "" : ` of ${paths.total.toLocaleString("en")}`;
+            const lines = paths ? `, with ${paths.rows.length.toLocaleString("en")}${all} paths` : "";
+            message.textContent = `${who} exported${lines}.`;
         }
     }
 
@@ -637,6 +736,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         });
         this.showPlaces();
         if (this.wallsShown) this.showWalls(true);
+        this.showRepeats(this.repeatsShown);
         this.scene.refresh();
         this.statistics.refresh();
     }
@@ -659,6 +759,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
     /** @param {?{kind: string, person: ?object}} dna see DNA_KINDS; or null for nothing */
     showDna(dna) {
         this.dna = dna;
+        this.showAddress();
         const select = this.$(".fn3d-dna");
         select.value = dna && dna.kind !== "test" ? dna.kind : "";
         select.classList.toggle("fn3d-on", Boolean(dna));
@@ -897,6 +998,28 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         key.innerHTML = missing.length
             ? entries.join("")
             : "Everyone here has both parents on WikiTree, or they are private.";
+    }
+
+    /**
+     * Picks out the ancestors, or descendants, who are in more than one place, and says how many there are; or stops
+     * doing so. The switch is only there for those two, as nobody else has a number.
+     */
+    showRepeats(on) {
+        this.repeatsShown = on;
+        this.$(".fn3d-repeats").checked = on;
+        const kind = NUMBERED[this.data?.show];
+        this.$(".fn3d-repeats-switch").hidden = !kind;
+        const key = this.$(".fn3d-repeats-key");
+        key.textContent = "";
+        if (!kind || !this.scene) return;
+        this.$(".fn3d-repeats-text").textContent = `Repeated ${kind[1]}`;
+        this.scene.showRepeats(on);
+        if (!on) return;
+        const { repeats, nodes } = this.scene;
+        const places = repeats.reduce((sum, i) => sum + this.data.numbers.get(nodes[i].profile).total, 0);
+        key.textContent = repeats.length
+            ? `${count(repeats.length, ...kind)} in more than one place: ${places.toLocaleString("en")} places in all.`
+            : `No ${kind[0]} here is in more than one place.`;
     }
 
     /** Gives the groups shown a colour each while there are any left; a group keeps its colour as long as it's shown. */

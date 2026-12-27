@@ -225,7 +225,7 @@ export function readBiography(html) {
  * @param {HTMLElement} card
  * @param {object} profile
  * @param {object} family the parents, siblings, spouses and children in the graph: [{index, profile}]
- * @param {{group: ?{label: string, colour: string}, numbers: ?{numbers: string[], more: boolean}, relationship: string}} facts
+ * @param {{group: ?{label: string, colour: string}, numbers: ?{numbers: string[], total: number}, relationship: string}} facts
  * @param {NetworkData} data
  * @param {{close: () => void, centre: () => void, go: (index: number) => void, connect: () => void,
  *   showTest: (test: object) => Promise<void>}} actions
@@ -313,7 +313,8 @@ export function fillCard(card, profile, family, { group, numbers, relationship }
         );
     }
     if (numbers) {
-        const list = numbers.numbers.join(", ") + (numbers.more ? "…" : "");
+        const others = numbers.total - numbers.numbers.length;
+        const list = numbers.numbers.join(", ") + (others ? ` and ${others.toLocaleString("en")} more` : "");
         relatives.append(
             make("dt", "", numbers.numbers.length > 1 ? "Numbers" : "Number"),
             make("dd", "fn3d-date", list)

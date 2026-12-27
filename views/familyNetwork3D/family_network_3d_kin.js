@@ -74,49 +74,90 @@ export class Kin {
     }
 
     /**
-     * Ahnentafel numbers: the first person is 1, a father has twice his child's number, and a mother one more than that.
-     * @returns {Map<object, {numbers: string[], more: boolean}>}
+     * Numbers everyone who can be reached from the first person, with a number for each way of getting to them.
+     * @param {object} root
+     * @param {bigint | string} first the number of the first person
+     * @param {(person: object, number: bigint | string) => [object, bigint | string][]} next the people one step on
+     * @returns {Map<object, {numbers: string[], total: number}>} the lowest numbers, and how many there are in all
      */
-    ahnentafel(root) {
+    numberFrom(root, first, next) {
         const found = new Map();
-        const queue = [[root, 1]];
-        for (const [person, number] of queue) {
-            const entry = found.get(person) || { numbers: [], more: false };
-            found.set(person, entry);
-            if (entry.numbers.length >= MAX_NUMBERS) {
-                entry.more = true;
-                continue;
+        const cameFrom = new Map(); // person => the people one step back
+        const queue = [[root, first]];
+        for (const [person, number, before] of queue) {
+            if (!found.has(person)) {
+                found.set(person, { numbers: [], total: 0 });
+                cameFrom.set(person, new Set());
             }
-            entry.numbers.push(String(number));
-            for (const parent of this.parentsOf(person)) {
-                if (parent.Id === Number(person.Father)) queue.push([parent, number * 2]);
-                else if (parent.Id === Number(person.Mother)) queue.push([parent, number * 2 + 1]);
-            }
+            if (before) cameFrom.get(person).add(before);
+            const { numbers } = found.get(person);
+            if (numbers.length >= MAX_NUMBERS) continue;
+            numbers.push(String(number));
+            for (const [other, itsNumber] of next(person, number)) queue.push([other, itsNumber, person]);
         }
+        // There can be far too many ways to follow them all, but they add up from one person to the next.
+        const counted = new Set();
+        const count = (person) => {
+            const entry = found.get(person);
+            if (counted.has(person)) return entry.total;
+            counted.add(person); // first, in case a mistake on WikiTree makes someone their own ancestor
+            let total = person === root ? 1 : 0;
+            for (const before of cameFrom.get(person)) total += count(before);
+            entry.total = Math.max(total, entry.numbers.length);
+            return entry.total;
+        };
+        for (const person of found.keys()) count(person);
         return found;
+    }
+
+    /** Ahnentafel numbers: the first person is 1, a father has twice his child's number, and a mother one more than that. */
+    ahnentafel(root) {
+        return this.numberFrom(root, 1n, (person, number) => this.numberedParents(person, number));
+    }
+
+    numberedParents(person, number) {
+        return this.parentsOf(person).flatMap((parent) => {
+            if (parent.Id === Number(person.Father)) return [[parent, number * 2n]];
+            if (parent.Id === Number(person.Mother)) return [[parent, number * 2n + 1n]];
+            return [];
+        });
     }
 
     /**
      * d'Aboville numbers, as in the Descendants app: the first person is 0, their children 1, 2 and 3 in order of birth,
      * and the children of 2 are 2.1, 2.2 and so on.
-     * @returns {Map<object, {numbers: string[], more: boolean}>}
      */
     dAboville(root) {
-        const found = new Map();
-        const queue = [[root, "0"]];
-        for (const [person, number] of queue) {
-            const entry = found.get(person) || { numbers: [], more: false };
-            found.set(person, entry);
-            if (entry.numbers.length >= MAX_NUMBERS) {
-                entry.more = true;
-                continue;
+        return this.numberFrom(root, "0", (person, number) => this.numberedChildren(person, number));
+    }
+
+    numberedChildren(person, number) {
+        const born = (p) => (/^0000|^$/.test(p.BirthDate || "") ? String(p.year || "9999") : p.BirthDate);
+        return this.childrenOf(person)
+            .sort((a, b) => born(a).localeCompare(born(b)))
+            .map((child, i) => [child, number === "0" ? `${i + 1}` : `${number}.${i + 1}`]);
+    }
+
+    /**
+     * Every way from the first person to each of their ancestors, or descendants, the shortest first.
+     * @param {object} root
+     * @param {boolean} up whether to go to the ancestors
+     * @param {number} most how many to find at most
+     * @returns {{number: bigint | string, people: object[]}[]} the people of each go from the first person to the last
+     */
+    paths(root, up, most) {
+        const found = [{ number: up ? 1n : "0", people: [root] }];
+        for (const { number, people } of found) {
+            const last = people[people.length - 1];
+            for (const [other, itsNumber] of up
+                ? this.numberedParents(last, number)
+                : this.numberedChildren(last, number)) {
+                if (found.length > most) break;
+                // A mistake on WikiTree can make someone their own ancestor.
+                if (!people.includes(other)) found.push({ number: itsNumber, people: [...people, other] });
             }
-            entry.numbers.push(number);
-            const born = (p) => (/^0000|^$/.test(p.BirthDate || "") ? String(p.year || "9999") : p.BirthDate);
-            const children = this.childrenOf(person).sort((a, b) => born(a).localeCompare(born(b)));
-            children.forEach((child, i) => queue.push([child, number === "0" ? `${i + 1}` : `${number}.${i + 1}`]));
         }
-        return found;
+        return found.slice(1); // without the first person alone
     }
 
     /** Everyone on any line of descent from an ancestor to a descendant, both included; empty if there is none. */

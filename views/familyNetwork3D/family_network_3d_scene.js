@@ -22,6 +22,7 @@ export const BRICK_WALLS = {
     mother: { picture: bricks("pink"), colour: "#ff7ab8", text: "no mother" },
     both: { picture: bricks("purple"), colour: "#9a5cf0", text: "neither parent" },
 };
+const REPEAT_COLOUR = "#fcb815"; // the glow around those who are in more than one place
 const BRICK_SIZE = 1.8; // compared with the dots, which they cover
 const UNITS_PER_YEAR = 4;
 const BACKGROUND = "#12251e"; // about the middle of the gradient in the style sheet: what is far away fades into it
@@ -101,7 +102,7 @@ export class NetworkScene {
      * @param {(profile: object|null) => ?object} options.overlayFor what to pick out when that person, or nobody, is
      *   chosen: {people: Set of profiles, link: (link, one, other) => whether it's lit, colours: ?Map, notes: ?Map of
      *   texts}; or null for their close family
-     * @param {Map<object, {numbers: string[], more: boolean}>} options.numbers shown before the names
+     * @param {Map<object, {numbers: string[], total: number}>} options.numbers shown before the names
      * @param {?object} options.start the profile that everything starts from, whose name is outlined
      */
     constructor(lib, root, graph, colourOf, { onSelect, overlayFor, numbers, start }) {
@@ -126,6 +127,8 @@ export class NetworkScene {
         this.found = new Set(); // the indexes of the people found by name
         this.walls = null; // the blocks of bricks, once they have been asked for
         this.wallsShown = false;
+        this.repeats = [...this.nodes.keys()].filter((i) => numbers.get(this.nodes[i].profile)?.total > 1);
+        this.repeatsShown = false;
         this.shapeColours = null; // by profile, if the shape that people are in gives them others
         this.covered = { left: 0, top: 0 }; // how much of the view is under a box in its corner: 0 to 1
         this.background = new lib.THREE.Color(BACKGROUND).toArray();
@@ -422,8 +425,9 @@ export class NetworkScene {
             label.type = "button";
             label.className = this.labelClass(profile);
             const number = document.createElement("b");
-            const { numbers = [], more = false } = this.numbers.get(profile) || {};
-            number.textContent = numbers.length ? `${numbers[0]}${numbers.length > 1 || more ? "+" : ""} ` : "";
+            const { numbers = [], total = 0 } = this.numbers.get(profile) || {};
+            const others = total > 1 ? ` +${(total - 1).toLocaleString("en")}` : "";
+            number.textContent = total ? `${numbers[0]}${others} ` : "";
             const note = document.createElement("i"); // such as how much DNA is shared
             const name = [profile.FirstName || profile.RealName, surnames(profile)].filter(Boolean).join(" ");
             label.append(number, name || displayName(profile), note);
@@ -460,6 +464,12 @@ export class NetworkScene {
         for (const { people } of this.walls || []) {
             for (const i of people) this.labels[i].beside = on ? BRICK_SIZE * Math.SQRT2 : 1; // clear of the corners
         }
+        this.emphasise();
+    }
+
+    /** Picks out the people who are in more than one place, such as an ancestor on both sides, or stops doing so. */
+    showRepeats(on) {
+        this.repeatsShown = on;
         this.emphasise();
     }
 
@@ -704,16 +714,19 @@ export class NetworkScene {
 
     /**
      * Picks out the people found by name; or else what overlayFor gave; or else the person chosen with their close
-     * family; or else the brick walls if they are shown. Everyone else is dimmed.
+     * family; or else the brick walls and those in more than one place, if they are shown. Everyone else is dimmed.
      */
     emphasise() {
         const { selected, found } = this;
         const walls = this.wallsShown && !this.motion.shape ? this.walls : [];
         const wallColours = new Map(walls.flatMap(({ people, colour }) => people.map((i) => [i, colour])));
+        const repeats = this.repeatsShown && !this.motion.shape ? this.repeats : [];
+        const repeatColour = new this.THREE.Color(REPEAT_COLOUR);
+        const glowColours = new Map([...repeats.map((i) => [i, repeatColour]), ...wallColours]);
         const byName = selected < 0 && found.size > 0;
         const overlay = byName ? null : this.overlay;
-        const byWalls = selected < 0 && !byName && !overlay;
-        const lit = new Set(selected >= 0 ? [selected] : byWalls ? wallColours.keys() : byName ? found : []);
+        const byKind = selected < 0 && !byName && !overlay;
+        const lit = new Set(selected >= 0 ? [selected] : byKind ? glowColours.keys() : byName ? found : []);
         if (overlay) {
             this.nodes.forEach(({ profile }, i) => overlay.people.has(profile) && lit.add(i));
         } else if (selected >= 0) {
@@ -734,7 +747,7 @@ export class NetworkScene {
             const on = all || lit.has(i);
             const own = special.get(profile) || shapeColours.get(profile) || this.colours[i];
             (on ? own : colour.copy(background).lerp(own, DIMMED)).toArray(this.tints, i * 3);
-            (on ? wallColours.get(i) || own : black).toArray(this.glowTints, i * 3);
+            (on ? glowColours.get(i) || own : black).toArray(this.glowTints, i * 3);
             const { element, note, picture } = this.labels[i];
             const text = (on && overlay?.notes?.get(profile)) || "";
             if (note.textContent !== text) note.textContent = text;
@@ -762,8 +775,9 @@ export class NetworkScene {
                 ? (link) => overlay.link(link, this.nodes[link.source].profile, this.nodes[link.target].profile)
                 : selected >= 0
                 ? (link) => link.source === selected || link.target === selected
-                : byWalls
-                ? (link) => lit.has(link.source) || lit.has(link.target)
+                : byKind
+                ? ({ source, target }) =>
+                      wallColours.has(source) || wallColours.has(target) || (lit.has(source) && lit.has(target))
                 : (link) => lit.has(link.source) && lit.has(link.target)
         );
         this.showExtras();

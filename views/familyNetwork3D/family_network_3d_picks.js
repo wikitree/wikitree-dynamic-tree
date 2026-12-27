@@ -17,8 +17,8 @@ export const DNA_KINDS = {
     confirmed: "Confirmed with DNA",
 };
 const MIN_SHARE = 1 / 1024; // less than this is as good as nothing
-const PLACE_COLOURS = ["#3f93f5", "#f47230", "#00c79f", "#f2b200", "#f58bb8", "#7fbf2a", "#8f73ff", "#ec4647"];
-const OTHER_PLACE = "#9aa79f";
+export const PLACE_COLOURS = ["#3f93f5", "#f47230", "#00c79f", "#f2b200", "#f58bb8", "#7fbf2a", "#8f73ff", "#ec4647"];
+export const OTHER_PLACE = "#9aa79f";
 
 const isMale = (p) => /^male/i.test(p.Gender || "");
 const isFemale = (p) => /^female/i.test(p.Gender || "");

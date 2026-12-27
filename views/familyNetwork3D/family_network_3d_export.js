@@ -4,6 +4,8 @@
 
 import { dateText, displayName } from "./family_network_3d_data.js";
 
+const MAX_PATHS = 300000; // in a spreadsheet: there can be many millions, and the browser would run out of memory
+const PATHS_PER_SHEET = 100000; // more than this in one sheet can be too much for the browser to write
 const LINK_NAMES = { parent: "parent of", spouse: "spouse of", sibling: "sibling of", bio: "linked in biography" };
 
 /** The people to export, group by group and then by year, and the links between them. */
@@ -50,6 +52,27 @@ export function exportData(data, groupInfo, groupNames) {
     return { people, links };
 }
 
+/**
+ * Every path from the first person to each ancestor, or descendant, with those to the same person together.
+ * @returns {?{rows: {number: string, steps: number, person: object, total: number, people: object[]}[], total: number}}
+ *   null if these people have no numbers; the total can be more than the rows
+ */
+export function exportPaths(data, groupNames) {
+    const { numbers, root } = data;
+    if (!numbers.size || (groupNames && !new Set(groupNames).has(root.group))) return null;
+    const byPerson = new Map(); // in the order of their lowest numbers
+    for (const { number, people } of data.kin.paths(root, data.show === "ancestors", MAX_PATHS)) {
+        const person = people[people.length - 1];
+        const { total } = numbers.get(person);
+        if (!byPerson.has(person)) byPerson.set(person, []);
+        byPerson.get(person).push({ number: String(number), steps: people.length - 1, person, total, people });
+    }
+    // Private people have no row, but are in the paths to others. The first person alone isn't a path.
+    let total = root.isPrivate ? 0 : -1;
+    for (const [person, entry] of numbers) if (!person.isPrivate) total += entry.total;
+    return { rows: [...byPerson.values()].flat().filter(({ person }) => !person.isPrivate), total };
+}
+
 export function toJson({ people, links }, search) {
     return JSON.stringify(
         { app: "3D Family Network", exported: new Date().toISOString(), search, people, links },
@@ -87,8 +110,42 @@ export function toWikitable({ people }) {
     return `{| border="1" class="wikitable sortable"\n! ${headings.join(" !! ")}\n${rows.join("\n")}\n|}\n`;
 }
 
-/** Downloads a spreadsheet with a sheet of people and a sheet of links. */
-export function downloadSheet({ people, links }, fileName) {
+const profileLink = (id) => ({ Target: `https://www.wikitree.com/wiki/${encodeURIComponent(id)}` });
+
+/** Sheets of paths, each with its name: several if there are too many for one. */
+function pathsSheets({ rows, total }) {
+    const headings = ["Number", "Generations", "WikiTree ID", "Name", "Paths to them", "Path", "Path as WikiTree IDs"];
+    const note =
+        total > rows.length &&
+        `There are ${total.toLocaleString("en")} paths: only the shortest ${rows.length.toLocaleString(
+            "en"
+        )} are here.`;
+    // Too long a number would lose its last digits.
+    const cell = (number) => (Number.isSafeInteger(Number(number)) && !number.includes(".") ? Number(number) : number);
+    const sheets = [];
+    for (let start = 0; start < rows.length; start += PATHS_PER_SHEET) {
+        const some = rows.slice(start, start + PATHS_PER_SHEET);
+        const top = note && !start ? [[note], headings] : [headings];
+        const lines = some.map(({ number, steps, person, total, people }) => [
+            cell(number),
+            steps,
+            person.Name,
+            displayName(person),
+            total,
+            people.map((p) => displayName(p)).join(" → "),
+            people.map((p) => p.Name || "?").join(" → "),
+        ]);
+        const sheet = XLSX.utils.aoa_to_sheet([...top, ...lines], { dense: true });
+        some.forEach(({ person }, i) => (sheet["!data"][top.length + i][2].l = profileLink(person.Name)));
+        sheet["!cols"] = [12, 12, 18, 35, 14, 100, 100].map((wch) => ({ wch }));
+        sheet["!autofilter"] = { ref: `A${top.length}:G${top.length + some.length}` };
+        sheets.push(sheet);
+    }
+    return sheets.map((sheet, i) => [sheet, sheets.length > 1 ? `Paths ${i + 1}` : "Paths"]);
+}
+
+/** Downloads a spreadsheet with a sheet of people, one of links and, if exportPaths gave any, the paths. */
+export function downloadSheet({ people, links }, paths, fileName) {
     const headings = {
         id: "WikiTree ID",
         firstName: "First name",
@@ -114,7 +171,7 @@ export function downloadSheet({ people, links }, fileName) {
     const rows = people.map((p) => keys.map((key) => (key === "spouses" ? p.spouses.join(", ") : p[key])));
     const peopleSheet = XLSX.utils.aoa_to_sheet([Object.values(headings), ...rows]);
     people.forEach((p, i) => {
-        peopleSheet[`A${i + 2}`].l = { Target: `https://www.wikitree.com/wiki/${encodeURIComponent(p.id)}` };
+        peopleSheet[`A${i + 2}`].l = profileLink(p.id);
     });
     peopleSheet["!cols"] = keys.map((key) => ({ wch: widths[key] || 16 }));
     peopleSheet["!autofilter"] = { ref: peopleSheet["!ref"] };
@@ -125,5 +182,6 @@ export function downloadSheet({ people, links }, fileName) {
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, peopleSheet, "People");
     XLSX.utils.book_append_sheet(book, linksSheet, "Links");
-    XLSX.writeFile(book, fileName);
+    if (paths) for (const [sheet, name] of pathsSheets(paths)) XLSX.utils.book_append_sheet(book, sheet, name);
+    XLSX.writeFile(book, fileName, { compression: true });
 }

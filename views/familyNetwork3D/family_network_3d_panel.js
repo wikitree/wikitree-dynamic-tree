@@ -1,21 +1,21 @@
 /*
  * 3D Family Network: the box of statistics, whose topics send people into the shapes of family_network_3d_shapes.js, and the
- * player for the history of the family.
+ * player for the history of the family and for its moves across the map.
  */
 
 import { displayName } from "./family_network_3d_data.js";
 import { count, make } from "./family_network_3d_dom.js";
+import { firstToMove, journeysOf } from "./family_network_3d_journeys.js";
 import { placeColours } from "./family_network_3d_picks.js";
-import { shapeFor } from "./family_network_3d_shapes.js";
+import { FEMALE, GOLD, MALE, OTHER, shapeFor } from "./family_network_3d_shapes.js";
 import { Statistics } from "./family_network_3d_statistics.js";
+import { TOPICS } from "./family_network_3d_template.js";
 
-const FEMALE = "#ff9ec0"; // as the dots, as are the next two
-const MALE = "#8fb8ff";
-const OTHER = "#cfd9c8";
-const GOLD = "#fcb815";
 const MAX_BARS = 50; // in the chart of births
 const TOP_NAMES = 8; // for each gender, as in the shape
 const TOP_ROUTES = 8;
+const REGIONS = "regions"; // in an address: the places, by county or state
+const AGE_GROUPS = [0, 20, 25, 30, 35, 40]; // where each starts, for weddings and first children
 const MAX_CHAINED = 60; // someone's descendants are only all fitted in the view if there aren't too many
 const EVENT_TIME = 2200; // in milliseconds: how long an event is shown, at least
 const EVENT_LASTS = 4; // in seconds of the history: after that, it is no longer news
@@ -39,14 +39,16 @@ export class StatisticsPanel {
      * @param {() => ?NetworkScene} view.scene
      * @param {() => object} view.data
      * @param {() => void} view.onOpen called before it opens, to close what is in its place
+     * @param {() => void} view.onChange called when another topic, or other years, are shown, and when it closes
      */
-    constructor(root, { scene, data, onOpen }) {
+    constructor(root, { scene, data, onOpen, onChange }) {
         this.box = root.querySelector(".fn3d-statistics");
         this.player = root.querySelector(".fn3d-player");
         this.button = root.querySelector(".fn3d-statistics-btn");
         this.sceneNow = scene;
         this.dataNow = data;
         this.onOpen = onOpen;
+        this.onChange = onChange;
         this.detail = "country";
         this.shownNumbers = new Map(); // by the title of the tile: to count on from there
         this.reset();
@@ -78,6 +80,7 @@ export class StatisticsPanel {
             if (topic) this.showTopic(topic);
         });
         this.$(".fn3d-play-history").addEventListener("click", () => this.play());
+        this.$(".fn3d-play-moves").addEventListener("click", () => this.playMoves());
         const period = this.$(".fn3d-period");
         period.addEventListener("submit", (event) => event.preventDefault());
         period.addEventListener("change", () => {
@@ -107,6 +110,25 @@ export class StatisticsPanel {
         player.querySelector(".fn3d-player-close").addEventListener("click", () => this.stopPlaying());
     }
 
+    /** What is shown, for the address of the page. */
+    get state() {
+        if (!this.isOpen) return {};
+        const topic = this.topic === "places" && this.detail === "region" ? REGIONS : this.topic;
+        return { statistics: topic, born: this.period?.join("-") };
+    }
+
+    /** Opens the box as an address says. Returns false if that isn't possible. */
+    openAt({ statistics, born }) {
+        const topic = statistics === REGIONS ? "places" : statistics;
+        if (!Object.hasOwn(TOPICS, topic) || !this.sceneNow()) return false;
+        this.topic = topic;
+        if (topic === "places") this.detail = statistics === REGIONS ? "region" : "country";
+        const [, from, to] = String(born || "").match(/^(\d{1,4})-(\d{1,4})$/) || [];
+        this.period = from ? [Number(from), Number(to)].sort((a, b) => a - b) : null;
+        this.open();
+        return true;
+    }
+
     open() {
         if (!this.sceneNow()) return;
         this.onOpen();
@@ -119,12 +141,14 @@ export class StatisticsPanel {
     close() {
         if (!this.isOpen) return;
         this.stopCounting();
+        this.preparing = null;
         const scene = this.sceneNow();
         this.box.hidden = true;
         this.player.hidden = true;
         this.button.setAttribute("aria-pressed", false);
         this.picked = null;
         this.topic = "overview";
+        this.onChange();
         if (!scene) return;
         scene.covered = { left: 0, top: 0 };
         scene.spotlight(-1);
@@ -146,6 +170,7 @@ export class StatisticsPanel {
         const scene = this.sceneNow();
         if (!this.isOpen) return;
         this.stopCounting();
+        this.preparing = null;
         this.player.hidden = true; // if a history was playing, it was that of others
         this.box.hidden = false;
         this.picked = null;
@@ -157,6 +182,7 @@ export class StatisticsPanel {
         this.statistics = new Statistics(this.people, this.dataNow().kin, this.dataNow().show !== "ancestors");
         const { years } = this.statistics;
         if (this.period && (!years || this.period[0] > years[1] || this.period[1] < years[0])) this.period = null;
+        if (this.period) this.period = this.withinYears(this.period);
         this.$(".fn3d-births-box").hidden = !years;
         this.showTopic(this.topic);
     }
@@ -212,14 +238,18 @@ export class StatisticsPanel {
         this.update();
     }
 
+    /** These years of birth, as far as anyone was born in them; or null if that is everyone. */
+    withinYears(period) {
+        const { years } = this.statistics;
+        const [from, to] = [Math.min(...period), Math.max(...period)].map((y) =>
+            Math.min(Math.max(y, years[0]), years[1])
+        );
+        return from === years[0] && to === years[1] ? null : [from, to];
+    }
+
     /** @param {?[number, number]} period the years of birth, or null for everyone */
     setPeriod(period) {
-        const { years } = this.statistics;
-        if (period) {
-            period = [Math.min(...period), Math.max(...period)].map((y) => Math.min(Math.max(y, years[0]), years[1]));
-            if (period[0] === years[0] && period[1] === years[1]) period = null;
-        }
-        this.period = period;
+        this.period = period && this.withinYears(period);
         this.update();
     }
 
@@ -227,10 +257,15 @@ export class StatisticsPanel {
         const scene = this.sceneNow();
         this.picked = null;
         this.numbers = this.statistics.about(this.period);
+        this.waiting = false;
+        this.onChange();
+        this.say("");
         if (this.statistics.years) this.drawBirths();
         const show = {
             overview: () => this.overview(),
             lives: () => this.lives(),
+            weddings: () => this.weddings(),
+            parents: () => this.parents(),
             names: () => this.names(),
             places: () => this.places(),
             months: () => this.months(),
@@ -239,8 +274,8 @@ export class StatisticsPanel {
         this.$(".fn3d-numbers").replaceChildren(...show[this.topic]().filter(Boolean));
         scene.covered = scene.coverOf(this.corner());
         if (scene.selected >= 0) scene.select(-1);
-        if (this.topic === "siblings" && !this.numbers.siblings) {
-            scene.refresh(); // everyone stays where they are until the families have been counted
+        if (this.waiting) {
+            scene.refresh(); // everyone stays where they are until WikiTree has answered
             return;
         }
         const shape = this.topic === "overview" ? null : shapeFor(this.topic, this.numbers, scene.dotSize * 2.5);
@@ -393,6 +428,96 @@ export class StatisticsPanel {
         ];
     }
 
+    /** How many women and men were in each group of ages, as shares. */
+    ageBars(ages, titles) {
+        return ["female", "male"].flatMap((gender, i) => {
+            const known = ages.filter((a) => a.gender === gender);
+            if (!known.length) return [];
+            const rows = AGE_GROUPS.map((from, n) => {
+                const next = AGE_GROUPS[n + 1] ?? Infinity;
+                const people = known.filter((a) => a.age >= from && a.age < next).map((a) => a.person);
+                return {
+                    name: !from ? `under ${next}` : next === Infinity ? `${from} or more` : `${from} to ${next - 1}`,
+                    people,
+                    text: `${Math.round((people.length / known.length) * 100)}%`,
+                };
+            });
+            return [make("h4", "", `${titles[i]}: ${whole(known.length)}`), this.bars(rows, [FEMALE, MALE][i])];
+        });
+    }
+
+    averageAge(ages, gender) {
+        return d3.mean(ages.filter((a) => a.gender === gender).map((a) => a.age)) ?? null;
+    }
+
+    weddings() {
+        const weddings = this.statistics.weddings(this.numbers.facts);
+        this.numbers.weddings = weddings;
+        const { ages, gap, again } = weddings;
+        if (!ages.length) return [make("p", "", "Nobody here has both a date of birth and a date of marriage.")];
+        return [
+            make(
+                "div",
+                "fn3d-tiles",
+                this.tile("for women", this.averageAge(ages, "female"), decimal, "years old, on average"),
+                this.tile("for men", this.averageAge(ages, "male"), decimal, "years old, on average"),
+                this.tile(
+                    "years older",
+                    gap === null ? null : Math.abs(gap),
+                    decimal,
+                    gap < 0 ? "wives than husbands" : "husbands than wives"
+                ),
+                this.tile("married again", again.length, whole, "at least once", again)
+            ),
+            ...this.ageBars(ages, ["Women", "Men"]),
+            make(
+                "p",
+                "fn3d-small",
+                `The first marriage whose date is known, for ${count(
+                    ages.length,
+                    "person",
+                    "people"
+                )}. In the graph, ` +
+                    "everyone stands at the year they married and the age they were. The pink line is the average for women, " +
+                    "and the blue line for men."
+            ),
+        ];
+    }
+
+    parents() {
+        const data = this.dataNow();
+        if (data.withUnknownChildren(this.numbers.people).length) {
+            return this.waitFor({
+                topic: "parents",
+                doing: "Looking for everyone's first child on WikiTree…",
+                failed: "WikiTree didn't say who the children of these people were.",
+                ask: (onProgress, signal) => data.findFirstChildren(this.people, onProgress, signal),
+            });
+        }
+        const firstChildren = this.statistics.firstChildren(this.numbers.facts, (p) => data.firstChildOf(p));
+        this.numbers.firstChildren = firstChildren;
+        const { ages, wait } = firstChildren;
+        if (!ages.length) return [make("p", "", "Nobody here has a date of birth and a child with one.")];
+        return [
+            make(
+                "div",
+                "fn3d-tiles",
+                this.tile("for mothers", this.averageAge(ages, "female"), decimal, "years old, on average"),
+                this.tile("for fathers", this.averageAge(ages, "male"), decimal, "years old, on average"),
+                this.tile("years married", wait, decimal, "before the first child"),
+                this.tile("parents", ages.length, whole, "whose ages are known")
+            ),
+            ...this.ageBars(ages, ["Mothers", "Fathers"]),
+            make(
+                "p",
+                "fn3d-small",
+                "The first child on WikiTree whose date of birth is known, whether they are in the graph or not. In the graph, " +
+                    "everyone stands at the year that child was born and the age they were. The pink line is the average for " +
+                    "mothers, and the blue line for fathers. Those with no children here are left out."
+            ),
+        ];
+    }
+
     names() {
         const { female, male } = this.numbers.names;
         if (!female.length && !male.length) return [make("p", "", "Nobody here has a first name.")];
@@ -461,16 +586,12 @@ export class StatisticsPanel {
         const { facts } = this.numbers;
         const { familySizes } = this.dataNow();
         if (facts.some(({ family }) => family && !familySizes.has(family))) {
-            if (this.countingFailed) {
-                const again = make("button", "btn btn-secondary btn-sm", "Try again");
-                again.type = "button";
-                again.addEventListener("click", () => this.showTopic("siblings"));
-                return [make("p", "", "WikiTree didn't say how many children there were in these families."), again];
-            }
-            if (!this.counting) this.countFamilies();
-            const progress = make("p", "fn3d-counting", this.countingText);
-            progress.setAttribute("role", "status");
-            return [progress];
+            return this.waitFor({
+                topic: "siblings",
+                doing: "Counting everyone's brothers and sisters on WikiTree…",
+                failed: "WikiTree didn't say how many children there were in these families.",
+                ask: (onProgress, signal) => this.dataNow().countFamilies(this.people, onProgress, signal),
+            });
         }
         const siblings = this.statistics.siblings(facts, familySizes);
         this.numbers.siblings = siblings;
@@ -503,29 +624,52 @@ export class StatisticsPanel {
         ];
     }
 
-    /** Asks WikiTree how many children there were in everyone's families, then shows them if they are still wanted. */
-    async countFamilies() {
-        const counting = (this.counting = new AbortController());
+    /**
+     * What to show in a topic for which WikiTree has to be asked something first: how that is going, or that it failed.
+     * @param {object} question
+     * @param {string} question.topic shown again once there is an answer, if it's still open
+     * @param {string} question.doing
+     * @param {string} question.failed
+     * @param {(onProgress: function, signal: AbortSignal) => Promise<void>} question.ask
+     */
+    waitFor(question) {
+        this.waiting = true;
+        if (this.countingFailed) {
+            const again = make("button", "btn btn-secondary btn-sm", "Try again");
+            again.type = "button";
+            again.addEventListener("click", () => this.showTopic(question.topic));
+            return [make("p", "", question.failed), again];
+        }
+        if (this.counting?.topic !== question.topic) this.askWikiTree(question);
+        const progress = make("p", "fn3d-counting", this.countingText);
+        progress.setAttribute("role", "status");
+        return [progress];
+    }
+
+    async askWikiTree({ topic, doing, ask }) {
+        this.stopCounting(); // one question at a time
+        const counting = (this.counting = Object.assign(new AbortController(), { topic }));
         const current = () => this.counting === counting;
-        this.countingText = "Counting everyone's brothers and sisters on WikiTree…";
+        this.countingText = doing;
         const onProgress = (done, all) => {
             if (!current()) return;
-            this.countingText = `Counting everyone's brothers and sisters on WikiTree… ${Math.round(
-                (done / all) * 100
-            )}%`;
-            const line = this.$(".fn3d-counting");
+            this.countingText = `${doing} ${Math.round((done / all) * 100)}%`;
+            const line = this.topic === topic && this.$(".fn3d-counting");
             if (line) line.textContent = this.countingText;
         };
+        let failed = false;
         try {
-            await this.dataNow().countFamilies(this.people, onProgress, counting.signal);
+            await ask(onProgress, counting.signal);
         } catch (error) {
             if (!current()) return;
             console.error(error);
-            this.countingFailed = true;
+            failed = true;
         }
         if (!current()) return;
         this.counting = null;
-        if (this.topic === "siblings" && !this.box.hidden) this.update();
+        if (this.topic !== topic || this.box.hidden) return; // it's asked again if the topic is opened again
+        this.countingFailed = failed;
+        this.update();
     }
 
     stopCounting() {
@@ -628,20 +772,88 @@ export class StatisticsPanel {
     // ---- The history
 
     play() {
+        this.startPlayer(this.statistics.milestones(this.dataNow().root));
         const scene = this.sceneNow();
-        const { player } = this;
+        scene.motion.startHistory((state) => this.showYear(state));
+        this.showPlayer();
+    }
+
+    /** Shows where people were on a map, through the years, and how they moved. */
+    async playMoves() {
+        const scene = this.sceneNow();
+        const unit = scene.dotSize * 2.5;
+        const journeys = journeysOf(scene.nodes, scene.links, scene.motion.lives(), unit);
+        const { towers, moves, missing, map } = journeys;
+        if (!moves.length) {
+            const [only] = towers;
+            this.say(
+                !only
+                    ? "WikiTree has no places for these people that can be found on a map."
+                    : towers.length > 1
+                    ? "As far as is known, nobody here moved from one county or state to another."
+                    : `As far as is known, everyone here stayed in the same place: ${only.name}.`
+            );
+            return;
+        }
+        this.say("Drawing the map…");
+        const preparing = (this.preparing = {});
+        const canvas = await map.draw();
+        // Something else may have been chosen by now.
+        if (this.preparing !== preparing || this.sceneNow() !== scene) return;
+        this.preparing = null;
+        this.say("");
+        journeys.ground = { canvas, width: map.width, height: map.height };
+        const events = firstToMove(journeys).map(({ person, year, place }) => {
+            const { profile } = scene.nodes[person];
+            return {
+                person: profile,
+                year: Math.round(year),
+                text: `${displayName(profile)} is the first here to move to ${place}`,
+            };
+        });
+        this.startPlayer(events);
+        this.player.classList.add("fn3d-on-map");
+        this.moves = { years: moves.map((m) => m.year), missing };
+        scene.shapeColours = new Map(
+            scene.nodes
+                .map(({ profile }, i) => [profile, towers[journeys.stays[i][0]?.tower]?.colour])
+                .filter(([, colour]) => colour)
+        );
+        scene.motion.startJourneys(journeys, unit, (state) => this.showYear(state));
+        this.showPlayer();
+    }
+
+    /** A line under the buttons for playing. */
+    say(text) {
+        const line = this.$(".fn3d-play-text");
+        line.textContent = text;
+        line.hidden = !text;
+    }
+
+    /** The player instead of the box, with nothing in it yet. */
+    startPlayer(events) {
+        const scene = this.sceneNow();
+        this.preparing = null;
         this.box.hidden = true;
         this.picked = null;
         this.period = null;
         this.topic = "overview";
-        player.hidden = false;
+        this.player.hidden = false;
+        this.player.classList.remove("fn3d-on-map");
+        this.onChange();
         scene.shapeColours = null;
-        this.events = this.statistics.milestones(this.dataNow().root);
+        this.moves = null;
+        this.living = null;
+        this.events = events;
         this.eventShown = 0;
         this.event = null;
-        player.querySelector(".fn3d-player-event").textContent = "";
+        this.player.querySelector(".fn3d-player-event").textContent = "";
         this.showSpeed(1);
-        scene.motion.startHistory((state) => this.showYear(state));
+    }
+
+    showPlayer() {
+        const scene = this.sceneNow();
+        const { player } = this;
         this.drawLiving();
         const top = player.querySelector(".fn3d-player-top").offsetHeight + 8;
         const bottom = player.querySelector(".fn3d-player-bar").offsetHeight + 10;
@@ -679,9 +891,14 @@ export class StatisticsPanel {
         const born = history.lives.filter((l) => l.start <= year).length;
         const living = this.living[Math.min(Math.max(now - Math.floor(history.from), 0), this.living.length - 1)];
         player.querySelector(".fn3d-player-year").textContent = now;
-        player.querySelector(".fn3d-player-counts").textContent = `${whole(living)} living · ${whole(
-            born
-        )} born so far`;
+        const parts = [`${whole(living)} living`, `${whole(born)} born so far`];
+        if (this.moves) {
+            const { years, missing } = this.moves;
+            const moved = years.filter((y) => y <= year).length;
+            parts[1] = `${count(moved, "move", "moves")} so far`;
+            if (missing) parts.push(`${whole(missing)} without a known place`);
+        }
+        player.querySelector(".fn3d-player-counts").textContent = parts.join(" · ");
         player.querySelector("input").value = now;
         const button = player.querySelector(".fn3d-player-play");
         const text = playing ? "❚❚" : year >= history.to ? "↻" : "▶";
@@ -718,6 +935,7 @@ export class StatisticsPanel {
         const scene = this.sceneNow();
         this.player.hidden = true;
         this.living = null;
+        this.moves = null;
         scene.spotlight(-1);
         scene.motion.stopHistory();
         this.box.hidden = false;

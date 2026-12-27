@@ -30,9 +30,11 @@ export const RELATIONS = {
     8: "autosomal DNA",
 };
 /** What the statistics can show, in the order of their tabs. */
-const TOPICS = {
+export const TOPICS = {
     overview: ["Overview", "The whole family, and its record holders"],
     lives: ["Lifespans", "How long people lived"],
+    weddings: ["Marriage", "How old people were when they first married"],
+    parents: ["First child", "How old people were when their first child was born"],
     names: ["Names", "The commonest first names"],
     places: ["Places", "Where people were born, and where they went"],
     months: ["Birthdays", "The months people were born in"],
@@ -61,8 +63,10 @@ const HELP = `
         (variants aren't included), or who are in the category (choose it from the list; its subcategories aren't included).
         Fill in several boxes to find only the people who match them all. <b>Centuries</b> can be 18, 17-19 or 1700s, for example.</li>
     </ul>
-    <p>You can type several IDs, separated by commas. The numbers are then counted from the first. A + after a number means that the
-      person has other numbers too, because they are related in more than one way: they are all on the person's card.</p>
+    <p>You can type several IDs, separated by commas. The numbers are then counted from the first. <b>24 +3</b> means that the
+      person has three other numbers besides 24, because they are related in more than one way. The numbers are on the person's card.</p>
+    <p>The <b>GO</b> button at the top of the page changes the person, and keeps the tab and the settings you have chosen.</p>
+    <p>Your choices of <b>Generations</b>, <b>with spouses</b>, <b>Brick walls</b>, <b>Repeated ancestors</b>, <b>Places</b> and <b>DNA</b> are remembered for your next visit.</p>
     <p>If you choose fewer degrees or generations than have been loaded, the graph changes at once, without asking WikiTree
       again. Then you can go back up to the number you started with. For more than that, or for the latest from WikiTree, press <b>Go</b>.</p>
     <p>People whom WikiTree doesn't name, because their profile or one of their children's is private, are shown as “Private person” where they link others together.</p>
@@ -91,18 +95,27 @@ const HELP = `
     <h3>Seeing more in the graph</h3>
     <ul>
       <li><b>Statistics</b>: the groups shown, in numbers. Click a number, a bar or a record holder to pick out
-        the people. Under <b>Lifespans</b>, <b>Names</b>, <b>Places</b>, <b>Birthdays</b> and <b>Siblings</b>, everyone flies out
-        of the graph to line up in a chart: each dot is still a person you can click. For <b>Siblings</b>, WikiTree is asked how many
-        children there were in each family, as they may not all be in the graph. Drag across the births, or type
+        the people. Under the other tabs, such as <b>Lifespans</b> or <b>Names</b>, everyone flies out of the graph to line up in a
+        chart: each dot is still a person you can click. For <b>Siblings</b> and <b>First child</b>, WikiTree is asked about the
+        children who aren't in the graph. Drag across the births, or type
         two years, for only those born then.</li>
       <li><b>Play the history</b>, in the statistics, starts with the first birth. People appear when they were born and
         fade when they died; if that isn't known, they are taken to have lived to 70. Drag the slider to go to any
         year. Choose <b>Places</b> first to see where they were.</li>
+      <li><b>Play the moves</b>, next to it, does the same on a map. People appear where they were born, stand in a tower for each
+        county, state or the like, and fly to where they went. When they went isn't known, so this is a guess from where
+        and when their children were born and where they died. The number at a tower is how many are living there, and people
+        keep the colour of the place they came from. Places too near to each other on the map share a
+        tower: <b>Virginia +2</b> is Virginia and two other states, and <b>England +2</b> is England and two
+        other countries.</li>
       <li><b>Connect</b>: click two people, or type their IDs, to light up the way between them and see their relationship. WikiTree
         is asked too: if it knows a shorter way, or nothing here links them, the people between them are added to the graph.
         In the table, ↑ goes up to a parent, ↓ down to a child, and ↔ across to a husband, wife, brother or sister.</li>
       <li><b>Brick walls</b>: people whose father (blue), mother (pink) or both parents (purple) haven't been added to WikiTree.
         Parents who are private, or just weren't found by the search, don't count as missing.</li>
+      <li><b>Repeated ancestors</b>, for a search for ancestors: those with more than one number, who fill more than one place in
+        the ahnentafel, because relatives had children together. All their own ancestors are repeated too. For
+        descendants there is <b>Repeated descendants</b>.</li>
       <li><b>Places</b>: clouds of colour for the countries, or for the counties, states and the like, where people were born
         or, if that isn't known, died. The eight commonest have a colour each. Family members from the same place share
         one cloud.</li>
@@ -115,9 +128,10 @@ const HELP = `
     <ul>
       <li><b>Save</b> keeps the results in a file on your computer, and <b>Load</b> shows them again without searching.</li>
       <li><b>Export</b> gives the people in the groups shown, or everyone, as JSON, as a wikitable to paste into a WikiTree page,
-        or as a spreadsheet.</li>
-      <li>The <b>address</b> of the page always shows the last search, so you can bookmark it or paste it as a link.
-        You can also write one yourself: after <b>#view=familynetwork3d</b>, add <b>&amp;ids=</b> with
+        or as a spreadsheet. For ancestors or descendants, the spreadsheet has a <b>Paths</b> tab, with a row for every line from
+        the first person to each of the others: someone with the number <b>24 +3</b> has four rows. If there are very many, they go on in <b>Paths 2</b> and so on, up to 300,000 rows in all.</li>
+      <li>The <b>address</b> of the page changes with the tab, the settings and the statistics you choose, so you can bookmark
+        it or paste it as a link. You can also write one yourself: after <b>#view=familynetwork3d</b>, add <b>&amp;ids=</b> with
         <b>&amp;degrees=</b>, or with <b>&amp;show=ancestors</b> or <b>&amp;show=descendants</b> and <b>&amp;generations=</b>, or with
         <b>&amp;show=connection</b>; or else any of <b>&amp;place=</b>, <b>&amp;surname=</b>, <b>&amp;centuries=</b> and
         <b>&amp;category=</b>.</li>
@@ -179,7 +193,7 @@ export const template = (usual, most) => `
           most.descendants,
           usual.descendants
       )}</select></label>
-      <label data-modes="descendants"><input name="spouses" type="checkbox" checked /> with husbands and wives</label>
+      <label data-modes="descendants"><input name="spouses" type="checkbox" checked /> with spouses</label>
       <label data-modes="connection">From <input name="from" type="text" placeholder="Smith-1" /></label>
       <label data-modes="connection">to <input name="to" type="text" placeholder="Jones-2" /></label>
       <label data-modes="connection">by <select name="relation">${relations.join("")}</select></label>
@@ -221,6 +235,7 @@ export const template = (usual, most) => `
               .map(([kind, text]) => `<option value="${kind}">${text}</option>`)
               .join("")}
         </select>
+        <label class="fn3d-switch fn3d-repeats-switch" title="Pick out those with more than one number, who are related in more than one way" hidden><input type="checkbox" class="fn3d-repeats" role="switch" /><span class="fn3d-switch-track" aria-hidden="true"></span> <span class="fn3d-repeats-text"></span></label>
       </span>
       <span class="fn3d-zoom">
         <button type="button" class="btn btn-secondary btn-sm" data-zoom="0.75" title="Zoom in" aria-label="Zoom in">+</button>
@@ -262,6 +277,8 @@ export const template = (usual, most) => `
           <button type="button" class="fn3d-statistics-close" title="Close" aria-label="Close">×</button>
           <h3>Statistics</h3>
           <button type="button" class="fn3d-play-history btn btn-secondary btn-sm" title="Watch people come and go, year by year">▶ Play the history</button>
+          <button type="button" class="fn3d-play-moves btn btn-secondary btn-sm" title="Watch people move across a map, year by year">▶ Play the moves</button>
+          <p class="fn3d-play-text" role="status" hidden></p>
           <div class="fn3d-births-box">
             <div class="fn3d-births-head"><span>Births: <i class="fn3d-female"></i> women <i class="fn3d-male"></i> men</span><span class="fn3d-births-text"></span></div>
             <svg class="fn3d-births" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Births through the years"></svg>
@@ -305,6 +322,7 @@ export const template = (usual, most) => `
           <div class="fn3d-key">
           <div class="fn3d-places-key"></div>
           <div class="fn3d-walls-key" role="status"></div>
+          <div class="fn3d-repeats-key" role="status"></div>
           <div>
             <span><i style="background:${LINK_COLOURS.spouse}"></i> spouse</span>
             <span><i style="background:${LINK_COLOURS.parent}"></i> parent and child</span>

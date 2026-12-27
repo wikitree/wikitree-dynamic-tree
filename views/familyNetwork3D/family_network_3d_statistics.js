@@ -11,6 +11,8 @@ import { isMove, placeOf } from "./family_network_3d_places.js";
 // Anything outside these is much more likely to be a wrong date than a record.
 const MAX_AGE = 110;
 const MAX_MARRIAGE = 85;
+const WEDDING_AGES = [12, 90];
+const MAX_WAIT = 30; // in years, from a wedding to the first child
 const PARENT_AGES = { mother: [12, 55], father: [12, 90] };
 const NOT_NAMES =
     /^(unknown|unnamed|unk|infant|baby|child|stillborn|son|daughter|mrs?|miss|nn|n\.?n\.?|private|anonymous)$/i;
@@ -28,6 +30,15 @@ function yearsBetween(from, to) {
     const early = a.month && b.month && (b.month < a.month || (b.month === a.month && a.day && b.day && b.day < a.day));
     return b.year - a.year - (early ? 1 : 0);
 }
+
+/** The same with parts of years, or null if a month isn't known. */
+function timeBetween(from, to) {
+    const [a, b] = [dateParts(from), dateParts(to)];
+    if (!a.year || !b.year || !a.month || !b.month) return null;
+    return b.year - a.year + (b.month - a.month) / 12 + ((b.day || 15) - (a.day || 15)) / 365;
+}
+
+const marriageDate = (s) => s.MarriageDate ?? s.marriage_date;
 
 /** "Mary" for "MARY ANN", or "" for what isn't really a name. */
 function firstName({ FirstName, isPrivate }) {
@@ -163,6 +174,64 @@ export class Statistics {
         };
     }
 
+    /**
+     * How old these people were when they first married.
+     * @returns {{ages: {person, year, age, gender}[], gap: ?number, again: object[]}} `gap` is how much older husbands were
+     *   than their wives, on average, and `again` are those who married more than once
+     */
+    weddings(facts) {
+        const ages = [];
+        const gaps = new Map(); // by couple
+        const byId = new Map(this.facts.map((f) => [Number(f.person.Id), f]));
+        for (const { person, gender } of facts) {
+            const spouses = Object.values(person.Spouses || {});
+            // "Before 1750" is often only a guess from the birth of a child.
+            const dates = spouses
+                .filter((s) => !/^(before|after)$/i.test(s.DataStatus?.MarriageDate || ""))
+                .map(marriageDate)
+                .filter(yearOf);
+            const first = dates.sort()[0];
+            const age = first ? yearsBetween(person.BirthDate, first) : null;
+            if (age !== null && age >= WEDDING_AGES[0] && age <= WEDDING_AGES[1]) {
+                ages.push({ person, year: yearOf(first), age, gender });
+            }
+            for (const s of spouses) {
+                const spouse = byId.get(Number(s.Id));
+                if (!spouse || !gender || !spouse.gender || spouse.gender === gender) continue;
+                const [wife, husband] = gender === "female" ? [person, spouse.person] : [spouse.person, person];
+                const gap = timeBetween(husband.BirthDate, wife.BirthDate);
+                if (gap !== null && Math.abs(gap) < MAX_WAIT * 2) gaps.set(pairKey(wife, husband), gap);
+            }
+        }
+        const again = facts.filter(({ person }) => Object.values(person.Spouses || {}).length > 1);
+        return { ages, gap: average([...gaps.values()]), again: again.map((f) => f.person) };
+    }
+
+    /**
+     * How old these people were when their first child was born.
+     * @param {(person: object) => ?object} firstChildOf as in NetworkData
+     * @returns {{ages: {person, year, age, gender}[], wait: ?number}} `wait` is how long after the wedding of its parents the
+     *   child was born, on average
+     */
+    firstChildren(facts, firstChildOf) {
+        const ages = [];
+        const waits = new Map(); // by child
+        for (const { person, gender } of facts) {
+            const child = gender && firstChildOf(person);
+            if (!child) continue;
+            const [from, to] = PARENT_AGES[gender === "female" ? "mother" : "father"];
+            const age = yearsBetween(person.BirthDate, child.BirthDate);
+            if (age !== null && age >= from && age <= to) {
+                ages.push({ person, year: yearOf(child.BirthDate), age, gender });
+            }
+            const other = Number(gender === "female" ? child.Father : child.Mother);
+            const wedding = Object.values(person.Spouses || {}).find((s) => Number(s.Id) === other);
+            const wait = wedding ? timeBetween(marriageDate(wedding), child.BirthDate) : null;
+            if (wait !== null && wait >= 0 && wait <= MAX_WAIT) waits.set(Number(child.Id), wait);
+        }
+        return { ages, wait: average([...waits.values()]) };
+    }
+
     /** The longest line from parent to child among these people, from the top. */
     longestLine(facts) {
         const wanted = new Set(facts.map((f) => f.person));
@@ -289,7 +358,7 @@ export class Statistics {
                 const spouse = byId.get(Number(s.Id));
                 if (!spouse || found.has(pairKey(person, spouse))) continue;
                 const ends = [s.MarriageEndDate ?? s.marriage_end_date, person.DeathDate, spouse.DeathDate];
-                const lengths = ends.map((end) => yearsBetween(s.MarriageDate ?? s.marriage_date, end));
+                const lengths = ends.map((end) => yearsBetween(marriageDate(s), end));
                 // Until the first of the two died: so both dates of death are needed, unless it ended before.
                 if (lengths[0] === null && lengths.slice(1).includes(null)) continue;
                 const years = Math.min(...lengths.filter((n) => n !== null));
