@@ -78,9 +78,10 @@ export class Kin {
      * @param {object} root
      * @param {bigint | string} first the number of the first person
      * @param {(person: object, number: bigint | string) => [object, bigint | string][]} next the people one step on
+     * @param {number} [most] how many numbers to keep for each person
      * @returns {Map<object, {numbers: string[], total: number}>} the lowest numbers, and how many there are in all
      */
-    numberFrom(root, first, next) {
+    numberFrom(root, first, next, most = MAX_NUMBERS) {
         const found = new Map();
         const cameFrom = new Map(); // person => the people one step back
         const queue = [[root, first]];
@@ -91,7 +92,7 @@ export class Kin {
             }
             if (before) cameFrom.get(person).add(before);
             const { numbers } = found.get(person);
-            if (numbers.length >= MAX_NUMBERS) continue;
+            if (numbers.length >= most) continue;
             numbers.push(String(number));
             for (const [other, itsNumber] of next(person, number)) queue.push([other, itsNumber, person]);
         }
@@ -136,6 +137,24 @@ export class Kin {
         return this.childrenOf(person)
             .sort((a, b) => born(a).localeCompare(born(b)))
             .map((child, i) => [child, number === "0" ? `${i + 1}` : `${number}.${i + 1}`]);
+    }
+
+    /**
+     * The lowest numbers of one person, for when those kept for everyone aren't enough.
+     * @param {object} root the first person
+     * @param {object} person
+     * @param {boolean} up whether they are an ancestor of the first person, not a descendant
+     * @param {number} most how many to find at most
+     * @returns {string[]}
+     */
+    numbersOf(root, person, up, most) {
+        // Only the lines that lead to the person are followed.
+        const lines = up ? this.linesBetween(person, root) : this.linesBetween(root, person);
+        const next = (p, number) =>
+            (up ? this.numberedParents(p, number) : this.numberedChildren(p, number)).filter(([other]) =>
+                lines.has(other)
+            );
+        return this.numberFrom(root, up ? 1n : "0", next, most).get(person)?.numbers || [];
     }
 
     /**

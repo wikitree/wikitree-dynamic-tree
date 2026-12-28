@@ -13,6 +13,7 @@ const KEYS_PER_REQUEST = 1000; // the most that getPeople takes
 const KEYS_WITH_BIOS = 500; // with the biographies, more than this at once takes too long
 const FEWEST_KEYS = 125; // if WikiTree doesn't answer, it is asked for half as many at a time, down to this
 const PAUSE = 2000; // in milliseconds, before it is asked again
+const IMAGES_PER_REQUEST = 100;
 const REQUESTS_AT_ONCE = 3; // to WikiTree, not WikiTree+
 const NUCLEAR_LIMIT = 1000; // the most relatives getPeople returns at once
 const PARENTS_PER_REQUEST = 100; // the most that getPeople takes when it looks for relatives
@@ -291,6 +292,7 @@ export class NetworkData {
         this.shownTo = 0; // and everyone who is here: fewer than that if a smaller search is shown
         this.privateCount = 0;
         this.details = new Map(); // profile => a promise of more about them
+        this.photoChecks = new Map(); // profile => a promise of whether their picture is a photo
         this.show = "relatives"; // or "ancestors" or "descendants" of the people searched for
         this.withoutBios = false;
         this.truncated = false;
@@ -341,6 +343,33 @@ export class NetworkData {
             this.details.set(profile, asked);
         }
         return this.details.get(profile);
+    }
+
+    /**
+     * Whether someone's profile picture is marked as a photo on WikiTree, and not as a source: only asked for once.
+     * @param {object} profile
+     * @param {object} picture their PhotoData
+     * @returns {Promise<boolean>}
+     */
+    isPhoto(profile, picture = profile.PhotoData) {
+        if (!this.photoChecks.has(profile)) {
+            const asked = this.askIfPhoto(profile.Name, picture);
+            asked.catch(() => this.photoChecks.delete(profile)); // so that it can be tried again
+            this.photoChecks.set(profile, asked);
+        }
+        return this.photoChecks.get(profile);
+    }
+
+    async askIfPhoto(key, picture) {
+        const file = picture?.path?.split("/").pop();
+        if (!file) return false;
+        // The profile doesn't say what its picture is, but the list of all its images does.
+        for (let start = 0; ; start += IMAGES_PER_REQUEST) {
+            const { photos = [] } = await this.request({ action: "getPhotos", key, limit: IMAGES_PER_REQUEST, start });
+            const image = photos.find((photo) => photo.ImageName === file);
+            if (image) return image.Type === "photo";
+            if (photos.length < IMAGES_PER_REQUEST) return false;
+        }
     }
 
     /**
@@ -652,7 +681,7 @@ export class NetworkData {
         const { onStatus, signal, show, withoutBios, privateCount, familySizes, firstBorn, details, completeTo } = this;
         const data = new NetworkData(onStatus, signal);
         Object.assign(data, { show, withoutBios, privateCount, familySizes, firstBorn, details, completeTo });
-        Object.assign(data, { steps: this.steps, shownTo: steps });
+        Object.assign(data, { photoChecks: this.photoChecks, steps: this.steps, shownTo: steps });
         const add = (person) => {
             data.people.set(person.Id, person);
             if (!person.isPrivate) data.byName.set(normaliseId(person.Name), person);
@@ -922,6 +951,11 @@ export class NetworkData {
         if (!this.root) return;
         if (this.show === "ancestors") this.numbers = this.kin.ahnentafel(this.root);
         if (this.show === "descendants") this.numbers = this.kin.dAboville(this.root);
+    }
+
+    /** The lowest numbers of a person, as many as `most`: only a few are kept in `numbers`. */
+    numbersOf(person, most) {
+        return this.kin.numbersOf(this.root, person, this.show === "ancestors", most);
     }
 
     /** Groups of people connected by family links (biography links don't join groups). */

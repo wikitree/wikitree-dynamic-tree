@@ -13,7 +13,8 @@ export const distance = (kind, value) => (value >= 1 && value <= MOST[kind] ? Ma
 
 /**
  * What was chosen last. The number of degrees isn't kept: a CC7 would be loaded at every visit.
- * @returns {{ancestors: number, descendants: number, spouses: boolean, walls: boolean, repeats: boolean, places: string, dna: string}}
+ * @returns {{ancestors: number, descendants: number, spouses: boolean, walls: boolean, repeats: boolean, photos: boolean,
+ *   places: string, dna: string}} `photos` is whether to show only photos, and not pictures of sources
  */
 export function loadSettings() {
     let kept;
@@ -22,23 +23,25 @@ export function loadSettings() {
     } catch {
         // Not allowed by the browser, or not something this view has written.
     }
-    const { ancestors, descendants, spouses, walls, repeats, places, dna } = kept || {};
+    const { ancestors, descendants, spouses, walls, repeats, photos, places, dna } = kept || {};
     return {
         ancestors: distance("ancestors", ancestors),
         descendants: distance("descendants", descendants),
         spouses: spouses !== false,
         walls: walls === true,
         repeats: repeats === true,
+        photos: photos === true,
         places: ["country", "region"].includes(places) ? places : "",
         dna: Object.hasOwn(DNA_KINDS, dna) ? dna : "",
     };
 }
 
 /** The choices that an address makes, which count for more than those kept, but only for this visit. */
-export function settingsIn({ walls, repeats, places, dna }) {
+export function settingsIn({ walls, repeats, photos, places, dna }) {
     const settings = {};
     if (walls === "1" || walls === "0") settings.walls = walls === "1";
     if (repeats === "1" || repeats === "0") settings.repeats = repeats === "1";
+    if (photos === "1" || photos === "0") settings.photos = photos === "1";
     if (["country", "region"].includes(places)) settings.places = places;
     if (Object.hasOwn(DNA_KINDS, dna)) settings.dna = dna;
     return settings;

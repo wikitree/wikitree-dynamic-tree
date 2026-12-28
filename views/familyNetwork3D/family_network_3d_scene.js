@@ -27,6 +27,7 @@ const BRICK_SIZE = 1.8; // compared with the dots, which they cover
 const UNITS_PER_YEAR = 4;
 const BACKGROUND = "#12251e"; // about the middle of the gradient in the style sheet: what is far away fades into it
 const RING_COLOUR = "#3d6353";
+const EDGE = 20; // pixels: someone nearer than this to the edge of the view doesn't count as being in it
 const DIMMED = 0.13; // how much of their colour people and links keep while others are picked out
 const LINK_WIDTH = { parent: 1.5, spouse: 1.5, sibling: 1.5, bio: 1 };
 const PICK_REACH = 12; // a click or the pointer picks the nearest person within this many pixels
@@ -36,6 +37,7 @@ const LABEL_CELL = 10;
 const PHOTO_PIXELS = { min: 24, max: 84 }; // how wide the photos are drawn, depending on how near the person is
 const PHOTO_SIZE = 4.4; // compared with the radius of the dot
 const MAX_PHOTOS = 80; // at once
+const PHOTO_CHECKS = 3; // how many pictures to ask WikiTree about at once
 const WIKITREE = "https://www.wikitree.com";
 // How the glow around a dot and the haze of a cloud fade, for spot().
 const GLOW = [
@@ -102,10 +104,11 @@ export class NetworkScene {
      * @param {(profile: object|null) => ?object} options.overlayFor what to pick out when that person, or nobody, is
      *   chosen: {people: Set of profiles, link: (link, one, other) => whether it's lit, colours: ?Map, notes: ?Map of
      *   texts}; or null for their close family
+     * @param {(profile: object) => Promise<boolean>} options.isPhoto whether their picture is a photo, not a source
      * @param {Map<object, {numbers: string[], total: number}>} options.numbers shown before the names
      * @param {?object} options.start the profile that everything starts from, whose name is outlined
      */
-    constructor(lib, root, graph, colourOf, { onSelect, overlayFor, numbers, start }) {
+    constructor(lib, root, graph, colourOf, { onSelect, overlayFor, isPhoto, numbers, start }) {
         this.lib = lib;
         this.THREE = lib.THREE;
         this.root = root;
@@ -115,6 +118,9 @@ export class NetworkScene {
         this.colourOf = colourOf || ((profile) => genderColour(profile.Gender));
         this.onSelect = onSelect;
         this.overlayFor = overlayFor;
+        this.isPhoto = isPhoto;
+        this.photosOnly = false; // whether to leave out the pictures that aren't photos
+        this.photoChecks = 0; // how many are being asked about
         this.overlay = null;
         this.numbers = numbers;
         this.start = start;
@@ -322,6 +328,34 @@ export class NetworkScene {
         const offset = this.camera.position.clone().sub(this.controls.target);
         offset.setLength(Math.min(offset.length(), Math.max(this.radius * 0.9, 250)));
         this.glideTo(target.clone().add(offset), target, 900);
+    }
+
+    /** Brings a person into the view, which stays as it is if they can be seen already. */
+    showPerson(index) {
+        // While the view is still moving, such as when a group has just been drawn, nobody has set it up.
+        if (this.glide || !this.isInView(index)) this.glideToPerson(index);
+    }
+
+    /** Whether a person is in the view, and not at its very edge or under a box such as the card. */
+    isInView(index) {
+        if (!this.motion.isHere(index)) return false;
+        this.camera.updateMatrixWorld();
+        const point = this.motion.goals[index].clone().project(this.camera);
+        if (Math.abs(point.z) > 1) return false;
+        const x = ((point.x + 1) * this.width) / 2;
+        const y = ((1 - point.y) * this.height) / 2;
+        if (Math.min(x, y, this.width - x, this.height - y) < EDGE) return false;
+        const view = this.root.getBoundingClientRect();
+        return [...this.root.parentElement.children].every((box) => {
+            if (box === this.root) return true;
+            // The card is measured as tall as it can get, since it grows when the biography arrives.
+            const isCard = box.classList.contains("fn3d-card");
+            if (isCard) box.style.height = "100%";
+            const { left, right, top, bottom } = box.getBoundingClientRect();
+            if (isCard) box.style.height = "";
+            const [across, down] = [view.left + x, view.top + y];
+            return across < left || across > right || down < top || down > bottom;
+        });
     }
 
     /** Where the mouse is on the canvas, in the units of three.js: -1 to 1, with the middle at 0. */
@@ -578,6 +612,34 @@ export class NetworkScene {
         this.clouds.frustumCulled = false;
         this.scene.add(this.clouds);
         this.emphasise();
+    }
+
+    /** Leaves out the pictures that aren't photos, or shows them all. */
+    showPhotosOnly(on) {
+        this.photosOnly = on;
+        // Those that WikiTree didn't answer about are tried again.
+        for (const label of this.labels) if (label.photoCheck === "failed") label.photoCheck = "";
+        this.needsDrawing = true;
+    }
+
+    /** Whether to show someone's picture, for which there is room. If WikiTree has to be asked first, not until it answers. */
+    mayShowPhoto(label) {
+        if (!this.photosOnly) return true;
+        // While the view glides, pictures only pass by. After each answer, it's looked at again which are in view.
+        if (!label.photoCheck && !this.glide && this.photoChecks < PHOTO_CHECKS) {
+            label.photoCheck = "asked";
+            this.photoChecks++;
+            this.isPhoto(this.nodes[label.index].profile)
+                .then(
+                    (isPhoto) => (label.photoCheck = isPhoto ? "photo" : "source"),
+                    () => (label.photoCheck = "failed")
+                )
+                .then(() => {
+                    this.photoChecks--;
+                    this.needsDrawing = true;
+                });
+        }
+        return label.photoCheck === "photo";
     }
 
     /** Someone's photo in a circle, only made when it's first shown. The pointer goes through it to the graph. */
@@ -926,7 +988,7 @@ export class NetworkScene {
 
     /**
      * Picks out the people for whom `classFor(profile)` gives a class name, which their labels get. If there is only one,
-     * the view goes to them.
+     * they are brought into the view.
      */
     highlight(classFor) {
         this.found = new Set();
@@ -938,7 +1000,7 @@ export class NetworkScene {
         this.selected = -1;
         this.onSelect(null, {});
         this.refresh();
-        if (this.found.size === 1) this.glideToPerson([...this.found][0]);
+        if (this.found.size === 1) this.showPerson([...this.found][0]);
         return this.found.size;
     }
 
@@ -1029,7 +1091,7 @@ export class NetworkScene {
                         cells.push(`${row},${column}`);
                     }
                 }
-                if (!cells.some((cell) => taken.has(cell))) {
+                if (!cells.some((cell) => taken.has(cell)) && this.mayShowPhoto(label)) {
                     for (const cell of cells) taken.add(cell);
                     photos.set(label, { left, top, width });
                     const { style } = this.photoOf(label);

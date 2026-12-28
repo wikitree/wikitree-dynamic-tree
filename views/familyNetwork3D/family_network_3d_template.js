@@ -66,12 +66,15 @@ const HELP = `
     <p>You can type several IDs, separated by commas. The numbers are then counted from the first. <b>24 +3</b> means that the
       person has three other numbers besides 24, because they are related in more than one way. The numbers are on the person's card.</p>
     <p>The <b>GO</b> button at the top of the page changes the person, and keeps the tab and the settings you have chosen.</p>
-    <p>Your choices of <b>Generations</b>, <b>with spouses</b>, <b>Brick walls</b>, <b>Repeated ancestors</b>, <b>Places</b> and <b>DNA</b> are remembered for your next visit.</p>
+    <p>Your choices of <b>Generations</b>, <b>with spouses</b>, <b>Brick walls</b>, <b>Repeated ancestors</b>, <b>Photos only</b>, <b>Places</b> and <b>DNA</b> are remembered for your next visit.</p>
     <p>If you choose fewer degrees or generations than have been loaded, the graph changes at once, without asking WikiTree
       again. Then you can go back up to the number you started with. For more than that, or for the latest from WikiTree, press <b>Go</b>.</p>
     <p>People whom WikiTree doesn't name, because their profile or one of their children's is private, are shown as “Private person” where they link others together.</p>
     <p>People are sorted into groups connected by family links. If there are several groups, they are listed beside the graph:
       click a name to draw only that group, or tick several to draw them together. Point at a name to see its earliest person.</p>
+    <p>A <b>CC7</b> can be split into several groups too. WikiTree counts the degrees through private people, but leaves most of
+      them out, so the links through them are missing. If you aren't logged in, use the <b>Apps Login</b> button, then press
+      <b>Go</b> again, to include the private people you have access to.</p>
     <p>A large search can take a minute or two. If a CC7 search, or one for ancestors or descendants, finds too many, only the nearest ${MAX_PEOPLE.toLocaleString(
         "en"
     )} people
@@ -83,7 +86,7 @@ const HELP = `
         <b>Ctrl (or ⌘) + drag</b>, or drag with the right button, to move it.</li>
       <li><b>Click a person</b> to see their card. <b>Double-click</b> to bring them to the middle. Click the background, or
         press Esc, to see everyone again. Double-click the background, or press <b>Reset</b>, to go back to the first view.</li>
-      <li><b>Find</b> picks out a name, or goes to a WikiTree ID, whichever group it's in.</li>
+      <li><b>Find</b> picks out a name, or a WikiTree ID, whichever group it's in. The view only moves if the person isn't in it already.</li>
     </ul>
     <p>The rings, like those of a tree, show the years, the earliest at the top. People without a birth date are placed 30
       years before their death, or near their relatives. Profile photos are shown where there is room. Where names or photos would overlap, only the nearest are shown:
@@ -116,6 +119,9 @@ const HELP = `
       <li><b>Repeated ancestors</b>, for a search for ancestors: those with more than one number, who fill more than one place in
         the ahnentafel, because relatives had children together. All their own ancestors are repeated too. For
         descendants there is <b>Repeated descendants</b>.</li>
+      <li><b>Photos only</b>: leaves out the profile pictures that are marked on WikiTree as sources, such as a scan of a
+        certificate, in the graph and on the cards. WikiTree is asked about each picture when it's about to be shown, so they
+        appear a few at a time.</li>
       <li><b>Places</b>: clouds of colour for the countries, or for the counties, states and the like, where people were born
         or, if that isn't known, died. The eight commonest have a colour each. Family members from the same place share
         one cloud.</li>
@@ -236,6 +242,7 @@ export const template = (usual, most) => `
               .join("")}
         </select>
         <label class="fn3d-switch fn3d-repeats-switch" title="Pick out those with more than one number, who are related in more than one way" hidden><input type="checkbox" class="fn3d-repeats" role="switch" /><span class="fn3d-switch-track" aria-hidden="true"></span> <span class="fn3d-repeats-text"></span></label>
+        <label class="fn3d-switch" title="Leave out profile pictures that are marked as sources, not photos"><input type="checkbox" class="fn3d-photos" role="switch" /><span class="fn3d-switch-track" aria-hidden="true"></span> Photos only</label>
       </span>
       <span class="fn3d-zoom">
         <button type="button" class="btn btn-secondary btn-sm" data-zoom="0.75" title="Zoom in" aria-label="Zoom in">+</button>

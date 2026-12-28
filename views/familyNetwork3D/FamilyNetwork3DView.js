@@ -126,13 +126,14 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
 
     /** Sets everything that is kept between visits. The choice of DNA waits for the people: see showResults. */
     showSettings() {
-        const { ancestors, descendants, spouses, walls, repeats, places } = this.settings;
+        const { ancestors, descendants, spouses, walls, repeats, photos, places } = this.settings;
         const { elements } = this.$(".fn3d-search");
         elements.ancestors.value = ancestors;
         elements.descendants.value = descendants;
         elements.spouses.checked = spouses;
         this.showWalls(walls);
         this.showRepeats(repeats);
+        this.showPhotosOnly(photos);
         this.$(".fn3d-places").value = places;
         this.showPlaces();
     }
@@ -220,6 +221,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             ids: search.ids?.replace(/^,|,$/g, ""),
             walls: this.$(".fn3d-walls").checked ? "1" : "",
             repeats: NUMBERED[search.show] && this.repeatsShown ? "1" : "",
+            photos: this.$(".fn3d-photos").checked ? "1" : "",
             places: this.$(".fn3d-places").value,
             dna: dna === "test" ? "" : dna,
             ...(waiting || this.linked ? this.linked : this.statistics.state),
@@ -347,6 +349,11 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.$(".fn3d-repeats").addEventListener("change", (event) => {
             this.keep("repeats", event.target.checked);
             this.showRepeats(event.target.checked);
+            this.showAddress();
+        });
+        this.$(".fn3d-photos").addEventListener("change", (event) => {
+            this.keep("photos", event.target.checked);
+            this.showPhotosOnly(event.target.checked);
             this.showAddress();
         });
         this.$(".fn3d-places").addEventListener("change", (event) => {
@@ -634,6 +641,10 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             message +=
                 " There is nothing to draw. If they are private, log in with the Apps Login button to see those you have access to.";
         }
+        if (groups.size && this.isSplit(groups.size + alone)) {
+            message +=
+                " The separate parts are probably joined through private people, whom WikiTree leaves out. If you aren't logged in, use the Apps Login button, then press Go again, to include those you have access to.";
+        }
         if (truncated) message += " There were too many people to load them all, so these are the nearest.";
         if (withoutBios)
             message += " The links from biographies are left out, as they aren't loaded when there are so many people.";
@@ -677,6 +688,15 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         const who = this.$(".fn3d-export select");
         who.disabled = oneGroup;
         who.value = groups.size && !oneGroup ? "shown" : "all";
+    }
+
+    /**
+     * Whether a CC7 is in more pieces than it should be. Everyone in it is connected to someone who was searched for, so there
+     * should be no more pieces than IDs. WikiTree counts the degrees through private people, but doesn't say who they are.
+     */
+    isSplit(pieces) {
+        const { show, ids } = this.searchedFor || {};
+        return show === "relatives" && pieces > idList(ids || "").length;
     }
 
     showGroupList(on) {
@@ -731,12 +751,14 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.scene = new NetworkScene(lib, this.$(".fn3d-graph"), graph, colourOf, {
             onSelect: (profile, family) => this.showCard(profile, family),
             overlayFor: (profile) => this.pickFor(profile),
+            isPhoto: (profile) => data.isPhoto(profile),
             numbers: data.numbers,
             start: data.root,
         });
         this.showPlaces();
         if (this.wallsShown) this.showWalls(true);
         this.showRepeats(this.repeatsShown);
+        this.showPhotosOnly(this.$(".fn3d-photos").checked);
         this.scene.refresh();
         this.statistics.refresh();
     }
@@ -1000,6 +1022,13 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             : "Everyone here has both parents on WikiTree, or they are private.";
     }
 
+    /** Leaves out the profile pictures that are sources, not photos, in the graph and on the card; or shows them all. */
+    showPhotosOnly(on) {
+        this.$(".fn3d-photos").checked = on;
+        this.scene?.showPhotosOnly(on);
+        this.changeCardPicture?.(on);
+    }
+
     /**
      * Picks out the ancestors, or descendants, who are in more than one place, and says how many there are; or stops
      * doing so. The switch is only there for those two, as nobody else has a number.
@@ -1082,7 +1111,9 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             if (!this.shownGroups.has(person.group)) await this.drawGroups([person.group]);
             const group = [...this.root.querySelectorAll(".fn3d-group")].find((g) => g.dataset.group === person.group);
             group.scrollIntoView({ block: "nearest" });
-            this.scene?.select(this.scene.indexOf(person), true);
+            const index = this.scene?.indexOf(person) ?? -1;
+            this.scene?.select(index);
+            if (index >= 0) this.scene.showPerson(index); // now that the card is there, which could be over them
             found.textContent = "";
             return;
         }
@@ -1135,12 +1166,16 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         const { data } = this;
         const { root } = data;
         const related = root && root !== profile && data.kin.relationship(root, profile);
+        const steps = data.show === "relatives" && data.steps.get(profile.Id);
+        const from = data.searched.size === 1 ? `from ${displayName(root)}` : "away"; // or from the nearest of several
         const facts = {
             group,
             numbers: data.numbers.get(profile),
             relationship: related ? `${related.name} of ${displayName(root)}` : "",
+            photosOnly: this.$(".fn3d-photos").checked,
+            degrees: steps ? `${count(steps, "degree", "degrees")} ${from}` : "",
         };
-        fillCard(card, profile, family, facts, data, {
+        this.changeCardPicture = fillCard(card, profile, family, facts, data, {
             close: () => scene.select(-1),
             centre: () => scene.select(scene.selected, true),
             go: (index) => scene.select(index, true),

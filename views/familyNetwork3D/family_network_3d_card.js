@@ -21,6 +21,7 @@ const SOURCES =
     /^(sources?|references?|références|footnotes|endnotes|citations|bibliograph|quellen|einzelnachweise|bronnen|voetnoten|fonti|fuentes|referencias|fontes|referências|källor|kilder|lähteet|źródła)/i;
 const AFTER_BIO = /^((research )?notes?$|see also|acknowledge?ments?)/i;
 const MAX_BIO = 1500; // letters
+const NUMBERS_AT_ONCE = 500; // someone can be an ancestor many thousands of times over
 const MAX_RELATIVES = 8; // of each kind
 const MAX_CATEGORIES = 6;
 const MAX_TESTS = 5;
@@ -225,15 +226,25 @@ export function readBiography(html) {
  * @param {HTMLElement} card
  * @param {object} profile
  * @param {object} family the parents, siblings, spouses and children in the graph: [{index, profile}]
- * @param {{group: ?{label: string, colour: string}, numbers: ?{numbers: string[], total: number}, relationship: string}} facts
+ * @param {{group: ?{label: string, colour: string}, numbers: ?{numbers: string[], total: number}, relationship: string,
+ *   degrees: string, photosOnly: boolean}} facts
  * @param {NetworkData} data
  * @param {{close: () => void, centre: () => void, go: (index: number) => void, connect: () => void,
  *   showTest: (test: object) => Promise<void>}} actions
+ * @returns {(photosOnly: boolean) => void} to change whether a picture that isn't a photo is left out
  */
-export function fillCard(card, profile, family, { group, numbers, relationship }, data, actions) {
+export function fillCard(card, profile, family, { group, numbers, relationship, degrees, photosOnly }, data, actions) {
     const gender = genderOf(profile);
     const avatar = make("figure", `person--avatar avatar--75 person--${gender.avatar}`);
-    avatar.style.backgroundImage = `url("${WIKITREE}/images/icons/${gender.icon}.gif")`;
+    let picture = null; // once it's known
+    const showPicture = async () => {
+        const isPhoto = picture?.url && photosOnly && (await data.isPhoto(profile, picture).catch(() => false));
+        // The switch may have been changed while WikiTree was asked.
+        const isShown = picture?.url && (isPhoto || !photosOnly);
+        const url = isShown ? encodeURI(picture.url) : `/images/icons/${gender.icon}.gif`;
+        avatar.style.backgroundImage = `url("${WIKITREE}${url}")`;
+    };
+    showPicture();
     const nickname = make("div", "fn3d-card-nickname");
     const years = make("div", "fn3d-card-years");
     const research = make("span", "");
@@ -260,7 +271,8 @@ export function fillCard(card, profile, family, { group, numbers, relationship }
             nickname,
             years,
             make("div", "", profile.Name && makeLink(wikiPage(profile.Name), "", profile.Name), " ", research),
-            relationship && make("div", "fn3d-card-relationship", relationship)
+            relationship && make("div", "fn3d-card-relationship", relationship),
+            degrees && make("div", "fn3d-card-relationship", degrees)
         ),
         close
     );
@@ -313,11 +325,9 @@ export function fillCard(card, profile, family, { group, numbers, relationship }
         );
     }
     if (numbers) {
-        const others = numbers.total - numbers.numbers.length;
-        const list = numbers.numbers.join(", ") + (others ? ` and ${others.toLocaleString("en")} more` : "");
         relatives.append(
             make("dt", "", numbers.numbers.length > 1 ? "Numbers" : "Number"),
-            make("dd", "fn3d-date", list)
+            numberList(profile, numbers, data)
         );
     }
     if (group) {
@@ -367,8 +377,8 @@ export function fillCard(card, profile, family, { group, numbers, relationship }
             const all = { ...profile, ...found };
             showHead(all);
             showEvents(all.DataStatus || {});
-            if (found.PhotoData?.url)
-                avatar.style.backgroundImage = `url("${WIKITREE}${encodeURI(found.PhotoData.url)}")`;
+            picture = found.PhotoData;
+            showPicture();
             const { statement, paragraphs, stickers, sources } = readBiography(found.bioHTML);
             more.replaceChildren(
                 ...biography(statement, paragraphs, sources),
@@ -378,6 +388,10 @@ export function fillCard(card, profile, family, { group, numbers, relationship }
         },
         () => more.replaceChildren(make("p", "fn3d-card-loading", "The biography couldn't be loaded."))
     );
+    return (on) => {
+        photosOnly = on;
+        showPicture();
+    };
 }
 
 /** One DNA test: its haplogroups, what was tested, who took it, and its numbers elsewhere. */
@@ -496,6 +510,23 @@ function sticker({ text, picture, link }) {
 
 function category(name) {
     return makeLink(wikiPage(`Category:${name}`), "", name.replaceAll("_", " "));
+}
+
+/** Someone's numbers: the first few, and a button that shows more of them. */
+function numberList(profile, { numbers, total }, data) {
+    const list = make("dd", "fn3d-date");
+    const show = (shown) => {
+        const others = total - shown.length;
+        list.replaceChildren(shown.join(", "));
+        if (others <= 0) return;
+        const title = others > NUMBERS_AT_ONCE ? `Show the next ${NUMBERS_AT_ONCE}` : "Show them all";
+        const button = makeButton("btn btn-utility", `${others.toLocaleString("en")} more`, title, () =>
+            show(data.numbersOf(profile, Math.min(total, shown.length + NUMBERS_AT_ONCE)))
+        );
+        list.append(" and ", button);
+    };
+    show(numbers);
+    return list;
 }
 
 /** The first few of the items, and a button that shows the rest in its place. */

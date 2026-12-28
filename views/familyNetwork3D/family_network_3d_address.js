@@ -15,7 +15,7 @@
 const VIEW_ID = "familynetwork3d"; // as in index.js
 const SEARCH_PARAMS = ["place", "surname", "centuries", "category"];
 const ID_PARAMS = ["show", "ids", "degrees", "generations", "spouses", "relation"];
-const VIEW_PARAMS = ["walls", "repeats", "places", "dna", "statistics", "born"]; // what is shown of the people found
+const VIEW_PARAMS = ["walls", "repeats", "photos", "places", "dna", "statistics", "born"]; // what is shown of the people found
 export const ADDRESS_PARAMS = [...SEARCH_PARAMS, ...ID_PARAMS, ...VIEW_PARAMS];
 const SOMEONE = "Clemens-1"; // Tree Apps opens nothing without somebody's ID, even when a view doesn't need one
 
