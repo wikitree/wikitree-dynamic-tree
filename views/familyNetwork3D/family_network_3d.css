@@ -319,6 +319,95 @@
 .fn3d-group.fn3d-current {
   background: #ffffff1f;
 }
+/* The list of people, beside the graph too. */
+.fn3d-people {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(460px, 45%);
+  border-right: 1px solid #ffffff14;
+  background: #0a161266;
+  font-size: 0.85rem;
+}
+.fn3d-people-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 12px;
+  color: #9dbfae;
+}
+.fn3d-people-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.fn3d .fn3d-people table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+.fn3d .fn3d-people :is(th, td) {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  text-align: left;
+  vertical-align: top;
+}
+.fn3d .fn3d-people th {
+  position: sticky;
+  top: 0;
+  background: #12251e;
+  white-space: nowrap;
+}
+.fn3d .fn3d-people :is(th, td):first-child {
+  padding-left: 12px;
+}
+.fn3d .fn3d-people td {
+  border-top: 1px solid #ffffff14;
+}
+.fn3d .fn3d-people tbody tr {
+  cursor: pointer;
+}
+.fn3d .fn3d-people tbody tr:hover td {
+  background: #ffffff14;
+}
+.fn3d .fn3d-people tr.fn3d-current td {
+  background: #fcb81540;
+}
+.fn3d .fn3d-people :is(th, td) button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.fn3d .fn3d-people th button {
+  color: #ffd45e;
+  font-weight: 600;
+}
+.fn3d-people :is(.fn3d-people-born, .fn3d-people-died, .fn3d-people-number) {
+  font-variant-numeric: tabular-nums;
+}
+.fn3d .fn3d-people .fn3d-people-place {
+  width: 38%;
+  max-width: 0; /* only so that the text is cut off */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9dbfae;
+}
+.fn3d .fn3d-people button:focus-visible {
+  outline: 2px solid #ffd45e;
+  outline-offset: 1px;
+}
 /* The graph: a dark clearing in the page. */
 .fn3d-chart {
   position: relative;
@@ -362,7 +451,8 @@
 .fn3d .fn3d-toolbar .btn,
 .fn3d .fn3d-results .btn,
 .fn3d .fn3d-key-btn,
-.fn3d .fn3d-connect .btn {
+.fn3d .fn3d-connect .btn,
+.fn3d .fn3d-recorder .btn {
   border: 1px solid #ffffff40;
   background-color: #ffffff14;
   color: #fff !important; /* the site's colours for buttons are !important */
@@ -376,7 +466,8 @@
 .fn3d .fn3d-toolbar .btn:hover,
 .fn3d .fn3d-results .btn:hover,
 .fn3d .fn3d-key-btn:hover,
-.fn3d .fn3d-connect .btn:hover {
+.fn3d .fn3d-connect .btn:hover,
+.fn3d .fn3d-recorder .btn:hover {
   background-color: #ffffff33;
 }
 .fn3d .fn3d-toolbar .btn[aria-pressed="true"],
@@ -495,6 +586,38 @@
   gap: 2px 16px;
   padding: 2px 0;
 }
+/* What Find has to say: a long list of names scrolls, rather than covering the graph. */
+.fn3d .fn3d-messages > .fn3d-found:not(:empty) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: auto;
+}
+.fn3d-found-text {
+  min-width: 0;
+  max-height: 110px;
+  overflow-y: auto;
+  color-scheme: dark; /* for the scrollbar */
+}
+.fn3d .fn3d-found-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ffd45e;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.fn3d .fn3d-found-close {
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
 .fn3d-legend label {
   margin: 0;
   color: inherit;
@@ -522,7 +645,9 @@
 .fn3d-empty {
   position: absolute;
   top: 40%;
+  box-sizing: border-box;
   width: 100%;
+  padding: 0 20px;
   text-align: center;
 }
 /* The key makes room for the box. */
@@ -576,7 +701,17 @@
   flex: 1;
   min-width: 0;
 }
-.fn3d .fn3d-connect-close {
+.fn3d .fn3d-people-close {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.fn3d .fn3d-connect-close,
+.fn3d .fn3d-recorder-close {
   position: absolute;
   top: 6px;
   right: 8px;
@@ -684,6 +819,137 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+.fn3d-graph canvas:focus {
+  outline: none;
+}
+.fn3d-graph:has(canvas:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #ffd45e;
+  pointer-events: none;
+}
+/* A few words that go away by themselves. */
+.fn3d-toast {
+  position: absolute;
+  bottom: 40%;
+  left: 50%;
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: #0a1612e6;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.fn3d-toast:empty {
+  display: none;
+}
+/* The box for making a moving picture, over the card. */
+/* The recording, over the graph while it's being made. */
+.fn3d-filming {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fn3d .fn3d-recorder {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: block;
+  box-sizing: border-box;
+  width: 370px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0f1f19;
+  box-shadow: 0 8px 28px #0008;
+  font-size: 0.85rem;
+}
+.fn3d-recorder h3 {
+  margin: 0 0 6px;
+  color: #fff;
+  font-size: 1rem;
+}
+.fn3d .fn3d-recorder fieldset {
+  margin: 0 0 8px;
+  padding: 0 0 6px;
+  border: 0;
+  border-bottom: 1px solid #ffffff1f;
+}
+.fn3d .fn3d-recorder label {
+  display: block;
+  margin: 0 0 4px;
+  font: inherit;
+  color: inherit;
+}
+.fn3d .fn3d-recorder input {
+  width: auto;
+  vertical-align: middle;
+}
+.fn3d-recorder label:has(:disabled) {
+  opacity: 0.6;
+}
+.fn3d-recorder p {
+  margin: 0 0 8px;
+}
+.fn3d-recorder-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fn3d-recorder progress {
+  flex: 1;
+  accent-color: #fcb815;
+}
+.fn3d-recorder .fn3d-recorder-warning {
+  color: #ffd45e;
+}
+.fn3d-recorder .fn3d-recorder-status {
+  margin: 0;
+  color: #9dbfae;
+}
+.fn3d-recorder-time {
+  font-variant-numeric: tabular-nums;
+}
+.fn3d-recorder-time:empty {
+  display: none;
+}
+/* While people record what they do themselves, only the button to stop is left. */
+.fn3d .fn3d-recorder.fn3d-live {
+  width: 300px;
+  padding: 8px 38px 8px 10px;
+  border-color: #e5484d;
+}
+.fn3d-recorder.fn3d-live > :not(.fn3d-recorder-buttons, .fn3d-recorder-close) {
+  display: none;
+}
+.fn3d-recorder.fn3d-live .fn3d-recorder-buttons {
+  margin: 0;
+}
+.fn3d-live progress {
+  min-width: 0;
+}
+@media (min-width: 601px) {
+  .fn3d-recorder.fn3d-live ~ .fn3d-card {
+    top: 70px;
+    max-height: calc(100% - 84px);
+  }
+}
+/* Only a phone has these two. */
+.fn3d .fn3d-options-btn,
+.fn3d .fn3d-card-more-btn {
+  display: none;
+}
+.fn3d-no-3d :is(.fn3d-find, .fn3d-zoom, .fn3d-legend, .fn3d-options-btn, .fn3d-picks > :not(.fn3d-people-btn)) {
+  display: none !important;
 }
 .fn3d-labels {
   position: absolute;
@@ -1459,6 +1725,57 @@
     width: calc(100% - 16px);
     max-width: none;
     max-height: 62%;
+  }
+  /* Small at first. */
+  .fn3d-card:not(.fn3d-card-open) :is(.fn3d-card-body, .fn3d-card-actions) {
+    display: none;
+  }
+  .fn3d-card-head {
+    padding: 8px 40px 6px 12px;
+  }
+  .fn3d .fn3d-card-more-btn {
+    display: block;
+    flex: none;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    border-top: 1px solid #dedecb;
+    background: #f7f7f2;
+    color: #25422d;
+    font: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+  }
+  .fn3d-toolbar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .fn3d .fn3d-options-btn {
+    display: block;
+    margin-left: auto;
+  }
+  .fn3d-picks {
+    order: 1;
+    width: 100%;
+  }
+  .fn3d-chart:not(.fn3d-no-3d) .fn3d-picks:not(.fn3d-open) {
+    display: none;
+  }
+  .fn3d-zoom {
+    width: 100%;
+    margin: 0;
+  }
+  /* Over the graph: there isn't room beside it. */
+  .fn3d-people {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    width: auto;
+    background: #0f1f19;
+  }
+  .fn3d-main {
+    position: relative;
   }
   .fn3d-statistics {
     width: auto;

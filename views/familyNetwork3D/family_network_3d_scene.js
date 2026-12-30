@@ -126,6 +126,9 @@ export class NetworkScene {
         this.start = start;
         this.shownPhotos = new Map(); // label => where its photo is
         this.needsDrawing = true;
+        this.clock = null; // the time, in milliseconds, while a picture is made; see now()
+        this.film = null; // {isDue, take}, while someone records what they do
+        this.magnified = 1; // how many of the page's pixels one of the graph's takes up: see magnify
         this.shownLabels = new Set();
         this.selected = -1; // the index of the person chosen, if any
         this.hovered = -1;
@@ -142,6 +145,12 @@ export class NetworkScene {
         this.canvas = document.createElement("canvas");
         this.labelsRoot = document.createElement("div");
         this.labelsRoot.className = "fn3d-labels";
+        // For the arrow keys.
+        this.canvas.tabIndex = 0;
+        this.canvas.setAttribute("role", "application");
+        this.canvas.ariaLabel =
+            "The family in 3D. Arrow keys: up for the father, Shift and up for the mother, down for the first child, left and " +
+            "right for brothers and sisters, Shift and right for the husband or wife.";
         root.replaceChildren(this.canvas, this.labelsRoot);
 
         this.layOut();
@@ -184,6 +193,11 @@ export class NetworkScene {
             .stop()
             .tick(this.nodes.length > 1500 ? 120 : 300);
         this.positions = this.nodes.map((n) => new THREE.Vector3(n.x, n.y, this.levelOf(n.year)));
+    }
+
+    /** The time that everything moves by, in milliseconds. It only goes on frame by frame while a picture is made. */
+    now() {
+        return this.clock ?? performance.now();
     }
 
     /** How high a year is. */
@@ -245,8 +259,9 @@ export class NetworkScene {
 
     /** How much of the view is covered by a box in its corner, of so many pixels: at its side, or on a phone, at the top. */
     coverOf({ width, height }) {
-        const beside = width < this.width / 2;
-        return { left: beside ? width / this.width : 0, top: beside ? 0 : height / this.height };
+        const [across, down] = [width, height].map((pixels) => pixels / this.magnified);
+        const beside = across < this.width / 2;
+        return { left: beside ? across / this.width : 0, top: beside ? 0 : down / this.height };
     }
 
     /** Moves the view, without turning it, to show these people beside or under a box in its corner, of so many pixels. */
@@ -306,7 +321,7 @@ export class NetworkScene {
         this.glide = {
             from: { position: this.camera.position.clone(), target: this.controls.target.clone() },
             to: { position: position.clone(), target: target.clone() },
-            start: performance.now(),
+            start: this.now(),
             duration: still ? 0 : duration,
         };
         this.needsDrawing = true;
@@ -314,7 +329,7 @@ export class NetworkScene {
 
     moveAlongGlide() {
         const { from, to, start, duration } = this.glide;
-        const done = duration ? Math.min((performance.now() - start) / duration, 1) : 1;
+        const done = duration ? Math.min((this.now() - start) / duration, 1) : 1;
         const eased = 1 - (1 - done) ** 3;
         this.camera.position.lerpVectors(from.position, to.position, eased);
         this.controls.target.lerpVectors(from.target, to.target, eased);
@@ -350,10 +365,11 @@ export class NetworkScene {
             if (box === this.root) return true;
             // The card is measured as tall as it can get, since it grows when the biography arrives.
             const isCard = box.classList.contains("fn3d-card");
-            if (isCard) box.style.height = "100%";
+            const grows = isCard && getComputedStyle(box.querySelector(".fn3d-card-body")).display !== "none";
+            if (grows) box.style.height = "100%";
             const { left, right, top, bottom } = box.getBoundingClientRect();
-            if (isCard) box.style.height = "";
-            const [across, down] = [view.left + x, view.top + y];
+            if (grows) box.style.height = "";
+            const [across, down] = [view.left + x * this.magnified, view.top + y * this.magnified];
             return across < left || across > right || down < top || down > bottom;
         });
     }
@@ -391,7 +407,7 @@ export class NetworkScene {
     /** The index of the person under the pointer, or nearly, or -1. */
     personAt(event) {
         const rect = this.canvas.getBoundingClientRect();
-        const [x, y] = [event.clientX - rect.left, event.clientY - rect.top];
+        const [x, y] = [event.clientX - rect.left, event.clientY - rect.top].map((n) => n / this.magnified);
         for (const [label, { left, top, width }] of this.shownPhotos) {
             if (Math.hypot(x - left - width / 2, y - top - width / 2) < width / 2) return this.labels.indexOf(label);
         }
@@ -861,6 +877,7 @@ export class NetworkScene {
         const changed = index !== this.selected;
         this.selected = index;
         if (changed) this.refresh();
+        this.family = null;
         if (index < 0) {
             this.onSelect(null, {});
             return;
@@ -881,8 +898,45 @@ export class NetworkScene {
         siblings.delete(index);
         family.siblings.push(...[...siblings].map(relative));
         for (const list of [family.siblings, family.children]) list.sort((a, b) => a.year - b.year);
+        this.family = family;
         if (glide) this.glideToPerson(index);
         this.onSelect(this.nodes[index].profile, family);
+    }
+
+    /**
+     * The relative to go to from the person chosen, for the arrow keys.
+     * @param {"father"|"mother"|"child"|"spouse"|"lastSpouse"|"older"|"younger"} way
+     * @returns {number} their index, or -1 if there is nobody
+     */
+    relativeOf(way) {
+        const { selected, family } = this;
+        if (selected < 0 || !family) return -1;
+        const { profile, year } = this.nodes[selected];
+        const { parents, spouses, children } = family;
+        const parent = (field, gender) =>
+            parents.find((p) => p.profile.Id === Number(profile[field])) ||
+            parents.find((p) => p.profile.Gender === gender);
+        const besides = (step) => {
+            const all = [...family.siblings, { index: selected, year }];
+            all.sort((a, b) => a.year - b.year || a.index - b.index);
+            return all[all.findIndex((p) => p.index === selected) + step];
+        };
+        const found = {
+            father: () => parent("Father", "Male"),
+            mother: () => parent("Mother", "Female"),
+            child: () => children[0],
+            spouse: () => spouses[0],
+            lastSpouse: () => spouses.at(-1),
+            older: () => besides(-1),
+            younger: () => besides(1),
+        }[way]();
+        return found?.index ?? -1;
+    }
+
+    /** The person to start from when nobody has been chosen: the one everything starts from, or whoever is in the middle. */
+    startIndex() {
+        const start = this.start ? this.indexOf(this.start) : -1;
+        return start >= 0 ? start : this.personNear({ x: 0, y: 0 }, Infinity);
     }
 
     /** Level rings around everyone, like those of a tree, with their years beside them. */
@@ -1006,7 +1060,28 @@ export class NetworkScene {
 
     resize() {
         const { clientWidth: width, clientHeight: height } = this.root;
-        if (!width || !height) return;
+        if (width && height && this.clock === null) this.setSize(width / this.magnified, height / this.magnified);
+    }
+
+    /**
+     * Lays the graph out for a smaller or bigger picture, and shows that at the size of the page: so in a small recording, the
+     * names are as big as they should be, and the page shows the same. 1 is as usual.
+     */
+    magnify(times) {
+        if (this.destroyed) return;
+        this.magnified = times;
+        const size = times === 1 ? "" : `${100 / times}%`;
+        Object.assign(this.labelsRoot.style, {
+            width: size,
+            height: size,
+            transformOrigin: "0 0",
+            transform: times === 1 ? "" : `scale(${times})`,
+        });
+        this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * times);
+        this.resize();
+    }
+
+    setSize(width, height) {
         this.width = width;
         this.height = height;
         this.renderer.setSize(width, height, false);
@@ -1017,6 +1092,54 @@ export class NetworkScene {
 
     animate() {
         this.frame = requestAnimationFrame(this.animate);
+        if (this.clock !== null) return;
+        const { film } = this;
+        const isDue = film?.isDue();
+        if (isDue) this.needsDrawing = true; // the canvas is empty unless it has just been drawn on
+        this.advance();
+        if (isDue) film.take();
+    }
+
+    /**
+     * Gets ready for pictures of this size, in the pixels of the page. The view stays as it is, or goes at once to where it was
+     * on its way to. Until endCapture, nothing moves but by advance.
+     * @param {number} ratio how many pixels to draw for each of the page's
+     */
+    startCapture(width, height, ratio) {
+        this.hover(-1);
+        this.pointerMoved = null;
+        this.clock = performance.now() + 1e4; // whatever is moving has arrived by then
+        this.motion.tick();
+        if (this.glide) this.moveAlongGlide();
+        this.controls.update();
+        const { camera, controls } = this;
+        this.captured = { position: camera.position.clone(), target: controls.target.clone() };
+        this.labelsRoot.style.visibility = "hidden"; // they are drawn for another size
+        this.renderer.setPixelRatio(ratio);
+        this.setSize(width, height);
+    }
+
+    /** Turns the view around, from what it was at startCapture: 1 is all the way. */
+    turnTo(part) {
+        const { position, target } = this.captured;
+        const up = new this.THREE.Vector3(0, 0, 1);
+        const offset = position.clone().sub(target);
+        this.camera.position.copy(offset.applyAxisAngle(up, -part * Math.PI * 2).add(target));
+    }
+
+    endCapture() {
+        if (this.clock === null || this.destroyed) return;
+        this.clock = null;
+        if (this.motion.history) this.motion.history.before = this.now();
+        this.camera.position.copy(this.captured.position);
+        this.controls.target.copy(this.captured.target);
+        this.labelsRoot.style.visibility = "";
+        this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        this.resize();
+    }
+
+    /** Moves everything on, and draws it if anything has changed. While a picture is made, it's told how many seconds passed. */
+    advance(seconds = null) {
         this.motion.tick();
         if (this.glide) this.moveAlongGlide();
         if (this.pointerMoved) {
@@ -1024,7 +1147,7 @@ export class NetworkScene {
             this.pointerMoved = null;
         }
         // update() is true while the view is still moving; otherwise there's nothing to redraw.
-        if (!this.controls.update() && !this.needsDrawing) return;
+        if (!this.controls.update(seconds) && !this.needsDrawing && seconds === null) return;
         this.needsDrawing = false;
         // What is beyond the point the view turns around fades away, at any zoom.
         const distance = this.camera.position.distanceTo(this.controls.target);
@@ -1111,6 +1234,7 @@ export class NetworkScene {
             if (cells.some((cell) => taken.has(cell))) continue;
             for (const cell of cells) taken.add(cell);
             shown.add(label);
+            label.at = [x, y];
             label.element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
             if (!this.shownLabels.has(label)) label.element.style.display = "";
         }
@@ -1123,6 +1247,7 @@ export class NetworkScene {
     }
 
     destroy() {
+        this.destroyed = true;
         cancelAnimationFrame(this.frame);
         this.resizeObserver.disconnect();
         this.root.removeEventListener("wheel", this.onWheel);

@@ -72,9 +72,10 @@ const HELP = `
     <p>People whom WikiTree doesn't name, because their profile or one of their children's is private, are shown as “Private person” where they link others together.</p>
     <p>People are sorted into groups connected by family links. If there are several groups, they are listed beside the graph:
       click a name to draw only that group, or tick several to draw them together. Point at a name to see its earliest person.</p>
-    <p>A <b>CC7</b> can be split into several groups too. WikiTree counts the degrees through private people, but leaves most of
-      them out, so the links through them are missing. If you aren't logged in, use the <b>Apps Login</b> button, then press
-      <b>Go</b> again, to include the private people you have access to.</p>
+    <p>WikiTree leaves private people out of a <b>CC7</b>, though they often join the others together. Those who are needed for
+      that are put back, as “Private person” unless another relative's profile names them. If there are still several groups,
+      the links between them weren't found. If you aren't logged in, use the <b>Apps Login</b> button, then press <b>Go</b>
+      again, to include the private people you have access to.</p>
     <p>A large search can take a minute or two. If a CC7 search, or one for ancestors or descendants, finds too many, only the nearest ${MAX_PEOPLE.toLocaleString(
         "en"
     )} people
@@ -86,7 +87,12 @@ const HELP = `
         <b>Ctrl (or ⌘) + drag</b>, or drag with the right button, to move it.</li>
       <li><b>Click a person</b> to see their card. <b>Double-click</b> to bring them to the middle. Click the background, or
         press Esc, to see everyone again. Double-click the background, or press <b>Reset</b>, to go back to the first view.</li>
-      <li><b>Find</b> picks out a name, or a WikiTree ID, whichever group it's in. The view only moves if the person isn't in it already.</li>
+      <li><b>Arrow keys</b> go from the person chosen to their relatives: ↑ to the father, <b>Shift + ↑</b> to the mother, ↓ to the
+        first child, ← and → to the brother or sister born before or after, and <b>Shift + →</b> to the husband or wife
+        (<b>Shift + ←</b> to the last one, if there were several). If nobody is chosen, press Tab until the graph has a yellow frame, and
+        then any arrow.</li>
+      <li><b>Find</b> picks out a name, or a WikiTree ID, whichever group it's in. The view only moves if the person isn't in it already.
+        The × beside the message, or Esc, clears it.</li>
     </ul>
     <p>The rings, like those of a tree, show the years, the earliest at the top. People without a birth date are placed 30
       years before their death, or near their relatives. Profile photos are shown where there is room. Where names or photos would overlap, only the nearest are shown:
@@ -94,9 +100,12 @@ const HELP = `
     <p>Dashed gold links lead to parents marked as non-biological on WikiTree. Teal links are made from links in the
       biographies. With one group, the dots are blue for men and pink for women. With several, each of the first ${GROUP_COLOUR_COUNT}
       has its own colour.</p>
+    <p>On a phone, <b>Options</b> shows the rest of the buttons, and <b>More</b> the rest of a person's card.</p>
     <p>The <b>Key</b> button, at the bottom of the graph, hides or shows what the colours mean.</p>
     <h3>Seeing more in the graph</h3>
     <ul>
+      <li><b>List</b>: the people in the graph, in a table. Click a heading to sort by it, and again to reverse the order.
+        Click a name to pick out that person in the graph.</li>
       <li><b>Statistics</b>: the groups shown, in numbers. Click a number, a bar or a record holder to pick out
         the people. Under the other tabs, such as <b>Lifespans</b> or <b>Names</b>, everyone flies out of the graph to line up in a
         chart: each dot is still a person you can click. For <b>Siblings</b> and <b>First child</b>, WikiTree is asked about the
@@ -136,6 +145,14 @@ const HELP = `
       <li><b>Export</b> gives the people in the groups shown, or everyone, as JSON, as a wikitable to paste into a WikiTree page,
         or as a spreadsheet. For ancestors or descendants, the spreadsheet has a <b>Paths</b> tab, with a row for every line from
         the first person to each of the others: someone with the number <b>24 +3</b> has four rows. If there are very many, they go on in <b>Paths 2</b> and so on, up to 300,000 rows in all.</li>
+      <li><b>Picture</b>, under <b>Export</b>, saves the graph as you see it now, with the names, the photos and the key.</li>
+      <li><b>Record</b> makes a moving picture to share, as a GIF or as a video. <b>Spin</b> turns the graph once around, just as
+        you have set it up, and joins up at the end, so that it can go on for ever. <b>History</b> is the history of the family from the first birth;
+        if you have opened the moves on the map, those are recorded instead. With <b>Your own moves</b>, it records while you turn the graph, zoom,
+        choose people or play the history, until you click <b>Stop and save</b>: up to three minutes for a video, or 30 seconds for a GIF.
+        The names may change their size meanwhile, as the page shows them as they will be. The card and the boxes aren't in the recording. If the key is hidden, it's left out. It's all made on your computer.
+        Private people without a name here have none in it either, but if you are logged in, check whether it shows anyone whom only you can see.</li>
+      <li><b>Copy link</b> copies the address of what you see, to paste into a message or a WikiTree page.</li>
       <li>The <b>address</b> of the page changes with the tab, the settings and the statistics you choose, so you can bookmark
         it or paste it as a link. You can also write one yourself: after <b>#view=familynetwork3d</b>, add <b>&amp;ids=</b> with
         <b>&amp;degrees=</b>, or with <b>&amp;show=ancestors</b> or <b>&amp;show=descendants</b> and <b>&amp;generations=</b>, or with
@@ -169,8 +186,10 @@ export const template = (usual, most) => `
           <button type="button" data-export="sheet">Spreadsheet</button>
           <button type="button" data-export="wikitable">Copy as a wikitable</button>
           <button type="button" data-export="json">JSON file</button>
+          <button type="button" data-export="picture" title="The graph as it is now">Picture (PNG)</button>
         </div>
       </span>
+      <button type="button" class="fn3d-copy-link btn btn-secondary btn-sm" title="Copy a link to these people and settings">Copy link</button>
     </div>
   </div>
   <div class="fn3d-help" role="dialog" aria-label="About the 3D Family Network">
@@ -224,7 +243,9 @@ export const template = (usual, most) => `
       <button type="button" class="fn3d-groups-btn btn btn-secondary btn-sm" aria-pressed="true" title="Show or hide the list of groups">Groups</button>
       <form class="fn3d-find"><input type="search" placeholder="Name or ID" aria-label="Find a name or a WikiTree ID" />
         <button type="submit" class="btn btn-secondary btn-sm">Find</button></form>
-      <span class="fn3d-picks">
+      <button type="button" class="fn3d-options-btn btn btn-secondary btn-sm" aria-expanded="false" aria-controls="fn3d-picks">Options ▾</button>
+      <span class="fn3d-picks" id="fn3d-picks">
+        <button type="button" class="fn3d-people-btn btn btn-secondary btn-sm" aria-pressed="false" title="List the people in the graph">List</button>
         <button type="button" class="fn3d-statistics-btn btn btn-secondary btn-sm" aria-pressed="false" title="Numbers, records and shapes, and the history year by year">Statistics</button>
         <button type="button" class="fn3d-connect-btn btn btn-secondary btn-sm" aria-pressed="false" title="Show how two people are connected">Connect</button>
         <label class="fn3d-switch" title="Pick out the people with no father or no mother on WikiTree"><input type="checkbox" class="fn3d-walls" role="switch" /><span class="fn3d-switch-track" aria-hidden="true"></span><img src="${
@@ -248,6 +269,7 @@ export const template = (usual, most) => `
         <button type="button" class="btn btn-secondary btn-sm" data-zoom="0.75" title="Zoom in" aria-label="Zoom in">+</button>
         <button type="button" class="btn btn-secondary btn-sm" data-zoom="1.333" title="Zoom out" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-secondary btn-sm" data-zoom="reset" title="Back to the first view">Reset</button>
+        <button type="button" class="fn3d-record-btn btn btn-secondary btn-sm" aria-pressed="false" title="Make a moving picture of the graph">Record</button>
         <button type="button" class="fn3d-fullscreen btn btn-secondary btn-sm">Full screen</button>
       </span>
     </div>
@@ -262,6 +284,11 @@ export const template = (usual, most) => `
           <button type="button" class="fn3d-show-all btn btn-secondary btn-sm">Show all</button>
         </div>
         <div class="fn3d-groups"></div>
+      </aside>
+      <aside class="fn3d-people" aria-label="The people in the graph" hidden>
+        <div class="fn3d-people-head"><span class="fn3d-people-count"></span>
+          <button type="button" class="fn3d-people-close" title="Close" aria-label="Close">×</button></div>
+        <div class="fn3d-people-rows"></div>
       </aside>
       <div class="fn3d-stage">
         <div class="fn3d-graph"></div>
@@ -321,6 +348,28 @@ export const template = (usual, most) => `
             <button type="button" class="fn3d-player-close btn btn-secondary btn-sm" title="Back to the statistics">Close</button>
           </div>
         </div>
+        <form class="fn3d-recorder" aria-label="Record" hidden>
+          <button type="button" class="fn3d-recorder-close" title="Close" aria-label="Close">×</button>
+          <h3>Record</h3>
+          <fieldset>
+            <label><input type="radio" name="what" value="spin" checked /> <b>Spin</b>: the graph as it is now, turning once around</label>
+            <label><input type="radio" name="what" value="history" /> <b class="fn3d-recorder-history"></b><span class="fn3d-recorder-history-text"></span></label>
+            <label><input type="radio" name="what" value="live" /> <b>Your own moves</b>: turn it, zoom and click while it records</label>
+          </fieldset>
+          <fieldset>
+            <label><input type="radio" name="format" value="gif" checked /> <b>GIF</b>: plays almost anywhere</label>
+            <label><input type="radio" name="format" value="mp4" /> <b>Video</b> (MP4): sharper and smoother<span class="fn3d-no-video" hidden>, but this browser can't make one</span></label>
+          </fieldset>
+          <p class="fn3d-recorder-warning" hidden></p>
+          <p class="fn3d-recorder-buttons">
+            <button type="submit" class="btn btn-secondary btn-sm">Start</button>
+            <button type="button" class="fn3d-recorder-stop btn btn-secondary btn-sm" hidden>Cancel</button>
+            <progress max="1" value="0" hidden></progress>
+            <span class="fn3d-recorder-time"></span>
+          </p>
+          <p class="fn3d-recorder-status" role="status">It's made on your computer, and nothing is uploaded.</p>
+        </form>
+        <div class="fn3d-toast" role="status"></div>
         <div class="fn3d-legend">
           <button type="button" class="fn3d-key-btn btn btn-secondary btn-sm"></button>
           <div class="fn3d-messages">

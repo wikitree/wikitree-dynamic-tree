@@ -46,7 +46,7 @@ function makeLink(href, className, ...content) {
     return Object.assign(make("a", className, ...content), { href, target: "_blank", rel: "noopener" });
 }
 
-function makeButton(className, text, title, onClick) {
+export function makeButton(className, text, title, onClick) {
     const button = Object.assign(make("button", className, text), { type: "button", title });
     button.addEventListener("click", onClick);
     return button;
@@ -221,6 +221,21 @@ export function readBiography(html) {
     return { statement, paragraphs, stickers, sources: readSources(body) };
 }
 
+/** On a phone, only the head of the card is shown until this button is pressed. It stays open for the next person. */
+function moreOfCard(card) {
+    const button = makeButton("fn3d-card-more-btn", "", "Show or hide the rest of the card", () => {
+        card.classList.toggle("fn3d-card-open");
+        show();
+    });
+    const show = () => {
+        const on = card.classList.contains("fn3d-card-open");
+        button.textContent = on ? "Less ▾" : "More ▴";
+        button.ariaExpanded = String(on);
+    };
+    show();
+    return button;
+}
+
 /**
  * Fills the card. The details arrive later, from their own request; what is known already is shown at once.
  * @param {HTMLElement} card
@@ -339,7 +354,7 @@ export function fillCard(card, profile, family, { group, numbers, relationship, 
     if (profile.isPrivate) {
         const why =
             "WikiTree doesn't say who this is, because their profile, or one of their children's, is private. They are here because they link other people.";
-        card.replaceChildren(head, make("div", "fn3d-card-body", make("p", "", why), relatives));
+        card.replaceChildren(head, moreOfCard(card), make("div", "fn3d-card-body", make("p", "", why), relatives));
         return;
     }
 
@@ -368,6 +383,7 @@ export function fillCard(card, profile, family, { group, numbers, relationship, 
     );
     card.replaceChildren(
         head,
+        moreOfCard(card),
         make("div", "fn3d-card-body", events, relatives, more, dnaTests(profile, data, actions)),
         buttons
     );

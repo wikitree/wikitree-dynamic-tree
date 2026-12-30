@@ -857,7 +857,8 @@ export class StatisticsPanel {
         this.drawLiving();
         const top = player.querySelector(".fn3d-player-top").offsetHeight + 8;
         const bottom = player.querySelector(".fn3d-player-bar").offsetHeight + 10;
-        scene.covered = { left: 0, top: top / scene.height, bottom: bottom / scene.height };
+        const height = scene.height * scene.magnified;
+        scene.covered = { left: 0, top: top / height, bottom: bottom / height };
         scene.refresh();
         scene.resetView();
         player.querySelector(".fn3d-player-play").focus({ preventScroll: true });
@@ -911,7 +912,7 @@ export class StatisticsPanel {
 
     /** What happened lately, long enough to be read, with the name of the person picked out in the graph. */
     showEvent(year) {
-        const time = performance.now();
+        const time = this.sceneNow().now();
         if (time - this.eventShown < EVENT_TIME) return;
         const { motion } = this.sceneNow();
         const now = motion.timeOf(year);

@@ -126,7 +126,7 @@ export class Motion {
             this.goals = this.home;
         }
         this.flight = {
-            start: performance.now(),
+            start: this.scene.now(),
             from: positions.map((p) => p.clone()),
             fromSizes,
             toSizes: this.homeSizes.map((size, i) =>
@@ -142,7 +142,7 @@ export class Motion {
     fly() {
         const { positions, centre } = this.scene;
         const { start, from, fromSizes, toSizes, treeFrom, quick } = this.flight;
-        const time = quick ? Infinity : performance.now() - start;
+        const time = quick ? Infinity : this.scene.now() - start;
         const { goals, sizes } = this;
         for (let i = 0; i < positions.length; i++) {
             const delay = ((i * 0.618034) % 1) * STAGGER; // spread evenly, but in no order that can be seen
@@ -166,7 +166,7 @@ export class Motion {
             // Now that everyone has gone, the first can come.
             if (this.history?.journeys) {
                 this.goals = positions;
-                this.history.before = performance.now();
+                this.history.before = this.scene.now();
             }
         }
         this.paint();
@@ -285,7 +285,7 @@ export class Motion {
         if (sparks.still && sparks.placed) return;
         sparks.placed = true;
         const { position } = sparks.object.geometry.attributes;
-        const now = sparks.still ? 0 : performance.now() / SPARK_TIME;
+        const now = sparks.still ? 0 : this.scene.now() / SPARK_TIME;
         sparks.sparks.forEach(({ curve, phase }, i) => {
             curve.getPoint(smooth((phase + now) % 1), this.point);
             position.setXYZ(i, this.point.x, this.point.y, this.point.z);
@@ -368,7 +368,7 @@ export class Motion {
         scene.renderer.localClippingEnabled = true;
         for (const { lines } of scene.lines) lines.material.clippingPlanes = [plane];
         this.history = { from, to, year: from, times, speed: 1, playing: true };
-        Object.assign(this.history, { lives, ring, disc, plane, onYear, before: performance.now() });
+        Object.assign(this.history, { lives, ring, disc, plane, onYear, before: this.scene.now() });
         scene.select(-1);
         this.goToYear(from);
     }
@@ -406,7 +406,7 @@ export class Motion {
             playing: true,
             lives,
             onYear,
-            before: performance.now(),
+            before: this.scene.now(),
         };
         const moved = ([x, y, z]) => [x + shift.x, y + shift.y, z + shift.z];
         const plans = spots.map((list) =>
@@ -551,13 +551,13 @@ export class Motion {
         if (!history) return;
         if (on && history.year >= history.to) history.year = history.from;
         history.playing = on;
-        history.before = performance.now();
+        history.before = this.scene.now();
         this.goToYear(history.year);
     }
 
     advanceHistory() {
         const { history } = this;
-        const now = performance.now();
+        const now = this.scene.now();
         // Not all at once after the page was hidden for a while.
         const seconds = Math.min((now - history.before) / 1000, 0.5);
         history.before = now;
@@ -686,6 +686,7 @@ export class Motion {
             heading.element.style.visibility = free ? "" : "hidden";
             if (!free) continue;
             boxes.push(box);
+            heading.at = [x, y];
             heading.element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
         }
     }

@@ -9,7 +9,7 @@
  */
 
 import { ADDRESS_PARAMS, openedWithGo, showInAddress, watchAddress } from "./family_network_3d_address.js";
-import { fillCard, genderOf, lifespan } from "./family_network_3d_card.js";
+import { fillCard, genderOf, lifespan, makeButton } from "./family_network_3d_card.js";
 import { suggestCategories } from "./family_network_3d_categories.js";
 import {
     APP_ID,
@@ -21,12 +21,15 @@ import {
 } from "./family_network_3d_data.js";
 import { count, make } from "./family_network_3d_dom.js";
 import { exportData, exportPaths, toJson, toWikitable, downloadSheet } from "./family_network_3d_export.js";
+import { PeopleList } from "./family_network_3d_list.js";
 import { StatisticsPanel } from "./family_network_3d_panel.js";
 import { dnaPick, linesPick, pathPick, placeColours } from "./family_network_3d_picks.js";
+import { canMakeVideo, record, recordLive, takePicture } from "./family_network_3d_record.js";
 import { BRICK_WALLS, NetworkScene, loadThree } from "./family_network_3d_scene.js";
 import { MOST, USUAL, distance, keepSetting, loadSettings, settingsIn } from "./family_network_3d_settings.js";
 import { RELATIONS, template } from "./family_network_3d_template.js";
 
+const MENTIONS_AT_FIRST = 5; // of those whose biographies mention someone who isn't here
 const RELATIVE_MODES = ["relatives", "ancestors", "descendants"];
 const NUMBERED = { ancestors: ["ancestor", "ancestors"], descendants: ["descendant", "descendants"] }; // who have numbers
 // For the dots when several groups are shown: chosen to stay as distinct as possible for colour-blind people too. They
@@ -36,6 +39,11 @@ const OTHER_COLOUR = "#8a8a8a";
 const CHART_MARGIN = 16; // in pixels, as is the next: the space above and under the graph
 const MIN_CHART_HEIGHT = 420;
 const KEY_SETTING = "familyNetwork3D_key"; // in the local storage: whether the key was left shown or hidden
+const PHONE = "(max-width: 600px)"; // as in the style sheet
+const TOAST_TIME = 2500; // in milliseconds
+const NO_3D =
+    "The graph can't be drawn, because 3D pictures (WebGL) aren't available in this browser. Turning on hardware acceleration in " +
+    "its settings, or using another browser, may help. The people are in the list; Save and Export work as usual.";
 const MAX_IDS = 100; // the most getPeople accepts when it looks for relatives
 
 /** How much of the top of the window a bar that stays there covers, if the page has one. */
@@ -108,6 +116,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             },
             onChange: () => this.showAddress(),
         });
+        this.list = new PeopleList(this.$(".fn3d-people"), { onChoose: (profile) => this.chooseFromList(profile) });
         this.addEvents();
         this.showSettings();
 
@@ -235,7 +244,11 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.loading = null;
         this.connecting?.abort();
         this.connecting = null;
+        this.recording?.abort();
+        this.recording = null;
+        this.live = null;
         clearTimeout(this.drawTimer);
+        clearTimeout(this.toastTimer);
         this.scene?.destroy();
         this.scene = null;
         this.data = null;
@@ -261,15 +274,25 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         help.on("dblclick", () => help.slideUp());
         $(document).on("keyup.fn3d", (event) => {
             if (event.key !== "Escape") return;
+            if (this.recording && !this.live) {
+                this.recording.abort();
+                return;
+            }
             help.slideUp();
             this.showMenu(false);
+            if (!this.$(".fn3d-recorder").hidden && !this.live) {
+                this.showRecord(false);
+                return;
+            }
             if (this.scene?.selected >= 0) this.scene.select(-1);
+            else if (this.$(".fn3d-found").hasChildNodes()) this.clearFind();
             else {
                 this.showConnect(false);
                 this.statistics.back();
             }
         });
 
+        $(document).on("keydown.fn3d", (event) => this.walk(event));
         $(window).on("resize.fn3d", () => this.fitChart());
 
         const form = this.$(".fn3d-search");
@@ -317,7 +340,20 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         $(document).on("click.fn3d", (event) => {
             if (!event.target.closest?.(".fn3d-export")) this.showMenu(false);
         });
+        this.$(".fn3d-copy-link").addEventListener("click", () => this.copyLink());
         this.$(".fn3d-cancel").addEventListener("click", () => this.loading?.abort());
+        this.$(".fn3d-options-btn").addEventListener("click", () => {
+            this.showOptions(!this.$(".fn3d-picks").classList.contains("fn3d-open"));
+        });
+        // On a phone, what a button opens would be under the options.
+        this.$(".fn3d-picks").addEventListener("click", (event) => {
+            if (event.target.closest("button")) this.showOptions(false);
+        });
+        this.$(".fn3d-people-btn").addEventListener("click", () => this.showList(this.$(".fn3d-people").hidden));
+        this.$(".fn3d-people-close").addEventListener("click", () => {
+            this.showList(false);
+            this.$(".fn3d-people-btn").focus();
+        });
         this.$(".fn3d-groups").addEventListener("click", (event) => {
             if (event.target.matches("button")) this.drawGroups([event.target.parentElement.dataset.group]);
         });
@@ -372,8 +408,9 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             localStorage.setItem(KEY_SETTING, on ? "shown" : "hidden");
         });
         const setting = localStorage.getItem(KEY_SETTING);
-        this.showKey(setting ? setting === "shown" : !matchMedia("(max-width: 600px)").matches);
+        this.showKey(setting ? setting === "shown" : !matchMedia(PHONE).matches);
         this.addConnectEvents();
+        this.addRecordEvents();
         const chart = this.$(".fn3d-chart");
         this.$(".fn3d-fullscreen").addEventListener("click", () => {
             const change = document.fullscreenElement ? document.exitFullscreen() : chart.requestFullscreen();
@@ -581,6 +618,10 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
 
     async export(format) {
         const message = this.$(".fn3d-exported");
+        if (format === "picture") {
+            this.savePicture();
+            return;
+        }
         const everyone = this.$(".fn3d-export select").value === "all";
         const groupNames = everyone ? null : this.shownGroups;
         const exported = exportData(this.data, this.groupInfo, groupNames);
@@ -611,7 +652,65 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         }
     }
 
+    /** What the pictures are called: who was searched for, and how. */
+    pictureTitle() {
+        const { show, ids, degrees, generations, place, surname, centuries, category } = this.searchedFor;
+        if (!ids) return [category, surname, place, centuries].filter(Boolean).join(", ");
+        const names = idList(ids).map((id) => {
+            const person = this.data.byName.get(id);
+            return person && !person.isPrivate ? displayName(person) : id;
+        });
+        const who = names.length > 3 ? `${names[0]} and ${names.length - 1} others` : names.join(" and ");
+        if (show === "connection") return `Connection: ${who}`;
+        if (show === "relatives") return `${who}: CC${degrees}`;
+        return `${who}: ${count(generations, "generation", "generations")} of ${show}`;
+    }
+
+    async savePicture() {
+        const message = this.$(".fn3d-exported");
+        const { scene } = this;
+        if (!scene || this.recording) {
+            message.textContent = scene ? "A recording is being made." : "There is no graph to make a picture of.";
+            return;
+        }
+        message.textContent = "Making the picture…";
+        const name = `${this.fileName()}.png`;
+        this.recording = new AbortController(); // so that nothing else is recorded meanwhile
+        const { recording } = this;
+        this.setBusy(true);
+        try {
+            const { blob, missing } = await takePicture(scene, this.$(".fn3d-stage"), this.pictureTitle());
+            if (this.recording !== recording || recording.signal.aborted) return;
+            saveAs(blob, name);
+            message.textContent = `Picture saved.${this.withoutPhotos(missing)}`;
+        } catch (error) {
+            console.error(error);
+            if (this.recording === recording) message.textContent = `The picture couldn't be made: ${error.message}`;
+        } finally {
+            if (this.recording === recording) {
+                this.recording = null;
+                this.setBusy(false);
+            }
+        }
+    }
+
+    withoutPhotos(missing) {
+        return missing ? ` ${count(missing, "photo", "photos")} couldn't be included.` : "";
+    }
+
+    async copyLink() {
+        const message = this.$(".fn3d-exported");
+        try {
+            await navigator.clipboard.writeText(location.href);
+            message.textContent = "Link copied.";
+        } catch (error) {
+            message.textContent = `The link couldn't be copied. Copy it from the address bar instead. (${error.message})`;
+        }
+    }
+
     clearResults() {
+        this.stopRecording();
+        this.showRecord(false);
         this.$(".fn3d-save").disabled = true;
         this.$(".fn3d-export-btn").disabled = true;
         this.showMenu(false);
@@ -623,6 +722,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.scene?.destroy();
         this.scene = null;
         this.data = null;
+        this.list.setPeople([], { numbers: new Map(), steps: new Map() });
         this.$(".fn3d-chart").hidden = true;
         this.$(".fn3d-card").hidden = true;
         this.$(".fn3d-found").textContent = "";
@@ -734,13 +834,19 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         const lib = await loadThree();
         // Something else may have been asked for while three.js was loading.
         if (!this.root || this.data !== data) return;
+        this.stopRecording();
         this.scene?.destroy();
         this.scene = null;
         this.$(".fn3d-card").hidden = true;
         this.$(".fn3d-found").textContent = "";
         this.$(".fn3d-chart").hidden = !data.groups.size;
-        this.$(".fn3d-empty").hidden = this.shownGroups.size > 0;
-        if (!this.shownGroups.size) return;
+        const empty = this.$(".fn3d-empty");
+        empty.hidden = this.shownGroups.size > 0;
+        empty.textContent = "Tick a group, or click its name, to see it here.";
+        if (!this.shownGroups.size) {
+            this.list.setPeople([], data);
+            return;
+        }
         this.$(".fn3d-loading").hidden = true; // it would be measured as well
         this.fitChart();
         const several = this.shownGroups.size > 1;
@@ -748,13 +854,29 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         const graph = data.graphOf(this.shownGroups, this.$(".fn3d-bio").checked);
         this.$(".fn3d-non-biological").hidden = !graph.links.some((l) => l.nonBiological);
         this.$(".fn3d-bio-key").hidden = ![...data.links.values()].some((l) => l.type === "bio");
-        this.scene = new NetworkScene(lib, this.$(".fn3d-graph"), graph, colourOf, {
-            onSelect: (profile, family) => this.showCard(profile, family),
-            overlayFor: (profile) => this.pickFor(profile),
-            isPhoto: (profile) => data.isPhoto(profile),
-            numbers: data.numbers,
-            start: data.root,
-        });
+        this.list.setPeople(
+            graph.nodes.map((node) => node.profile),
+            data
+        );
+        try {
+            this.scene = new NetworkScene(lib, this.$(".fn3d-graph"), graph, colourOf, {
+                onSelect: (profile, family) => this.showCard(profile, family),
+                overlayFor: (profile) => this.pickFor(profile),
+                isPhoto: (profile) => data.isPhoto(profile),
+                numbers: data.numbers,
+                start: data.root,
+            });
+        } catch (error) {
+            if (!/WebGL/i.test(error.message)) throw error;
+            console.error(error);
+            this.$(".fn3d-graph").replaceChildren();
+            empty.textContent = NO_3D;
+            empty.hidden = false;
+            this.showRecord(false);
+            this.showList(!matchMedia(PHONE).matches); // there, it would cover the message
+        }
+        this.$(".fn3d-chart").classList.toggle("fn3d-no-3d", !this.scene);
+        if (!this.scene) return;
         this.showPlaces();
         if (this.wallsShown) this.showWalls(true);
         this.showRepeats(this.repeatsShown);
@@ -1098,6 +1220,213 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.drawTimer = setTimeout(() => this.drawGroups(this.shownGroups), 500);
     }
 
+    /** The buttons that a phone has no room for. */
+    showOptions(on) {
+        this.$(".fn3d-picks").classList.toggle("fn3d-open", on);
+        const button = this.$(".fn3d-options-btn");
+        button.textContent = on ? "Options ▴" : "Options ▾";
+        button.ariaExpanded = String(on);
+    }
+
+    showList(on) {
+        this.list.show(on);
+        this.$(".fn3d-people-btn").setAttribute("aria-pressed", on);
+    }
+
+    chooseFromList(profile) {
+        const { scene } = this;
+        if (!scene) {
+            // Without a graph, their page on WikiTree is the next best thing.
+            if (profile.Name)
+                window.open(`https://www.wikitree.com/wiki/${encodeURIComponent(profile.Name)}`, "_blank");
+            return;
+        }
+        if (matchMedia(PHONE).matches) this.showList(false); // it covers the graph there
+        const index = scene.indexOf(profile);
+        scene.select(index);
+        if (index >= 0) scene.showPerson(index);
+    }
+
+    /** A few words over the graph, for a moment. */
+    showToast(text) {
+        const toast = this.$(".fn3d-toast");
+        toast.textContent = text;
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => (toast.textContent = ""), TOAST_TIME);
+    }
+
+    /** The arrow keys go from the person chosen to a relative. */
+    walk(event) {
+        const { scene } = this;
+        const { key, target, shiftKey } = event;
+        if (!scene || (this.recording && !this.live) || !/^Arrow(Up|Down|Left|Right)$/.test(key) || event.isDefaultPrevented()) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        // Elsewhere, the arrows have work of their own to do.
+        const inGraph = this.$(".fn3d-graph").contains(target);
+        if (!inGraph && target !== document.body && !target.closest?.(".fn3d-card")) return;
+        if (scene.selected < 0 && !inGraph) return;
+        event.preventDefault();
+        let index;
+        if (scene.selected < 0) index = scene.startIndex();
+        else {
+            const [way, text] = {
+                ArrowUp: shiftKey ? ["mother", "No mother here"] : ["father", "No father here"],
+                ArrowDown: ["child", "No children here"],
+                ArrowLeft: shiftKey
+                    ? ["lastSpouse", "No husband or wife here"]
+                    : ["older", "No earlier brother or sister here"],
+                ArrowRight: shiftKey
+                    ? ["spouse", "No husband or wife here"]
+                    : ["younger", "No later brother or sister here"],
+            }[key];
+            index = scene.relativeOf(way);
+            if (index < 0) this.showToast(text);
+        }
+        if (index < 0) return;
+        scene.select(index);
+        scene.showPerson(index);
+        scene.canvas.focus({ preventScroll: true });
+    }
+
+    addRecordEvents() {
+        const form = this.$(".fn3d-recorder");
+        this.$(".fn3d-record-btn").addEventListener("click", () => {
+            if (!this.live) this.showRecord(form.hidden);
+        });
+        this.$(".fn3d-recorder-close").addEventListener("click", () => {
+            this.recording?.abort();
+            this.showRecord(false);
+        });
+        this.$(".fn3d-recorder-stop").addEventListener("click", () => (this.live || this.recording)?.abort());
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            this.record(form.elements.what.value, form.elements.format.value);
+        });
+        canMakeVideo().then((can) => {
+            form.elements.format.item(1).disabled = !can;
+            form.querySelector(".fn3d-no-video").hidden = can;
+        });
+    }
+
+    /** Opens the box for making moving pictures, for what is in the graph now. */
+    showRecord(on) {
+        const form = this.$(".fn3d-recorder");
+        const button = this.$(".fn3d-record-btn");
+        if (on && !this.scene) return;
+        if (form.hidden === !on) return;
+        form.hidden = !on;
+        button.setAttribute("aria-pressed", on);
+        if (!on) return;
+        const { history } = this.scene.motion;
+        const { what } = form.elements;
+        what.value = history ? "history" : "spin";
+        form.querySelector(".fn3d-recorder-history").textContent = history?.journeys ? "Moves" : "History";
+        form.querySelector(".fn3d-recorder-history-text").textContent = history?.journeys
+            ? ": people moving across the map, year by year"
+            : ": people coming and going, year by year";
+        // Without any dates, there is no history.
+        const hasYears = this.scene.nodes.some(({ profile }) => profile.year);
+        what.item(1).disabled = !hasYears;
+        const warning = form.querySelector(".fn3d-recorder-warning");
+        warning.hidden = !window.wtViewRegistry?.session?.lm?.user?.isLoggedIn() && !this.data.savedDate;
+        warning.textContent =
+            "Names that only you can see on WikiTree may be in it, such as those of living relatives. Please check it before you share it.";
+        form.querySelector(".fn3d-recorder-status").textContent =
+            "It's made on your computer, and nothing is uploaded.";
+        form.querySelector("[type=submit]").focus({ preventScroll: true });
+    }
+
+    /** While a picture is made, nothing in the graph can be changed. */
+    setBusy(on) {
+        const parts = "toolbar results people graph statistics player connect legend card".split(" ");
+        for (const part of parts) this.$(`.fn3d-${part}`).inert = on;
+    }
+
+    /** For when the graph is about to change. What people have recorded of their own moves is kept. */
+    stopRecording() {
+        if (this.live) {
+            this.live.abort();
+            return;
+        }
+        if (this.recording) this.$(".fn3d-recorder-status").textContent = "Cancelled.";
+        this.recording?.abort();
+        this.recording = null;
+        this.setBusy(false);
+        this.showProgress(null);
+    }
+
+    /** @param {?number} part from 0 to 1, or null if nothing is being recorded */
+    showProgress(part) {
+        const form = this.$(".fn3d-recorder");
+        const on = part !== null;
+        for (const fields of form.querySelectorAll("fieldset")) fields.disabled = on;
+        form.querySelector("[type=submit]").hidden = on;
+        form.querySelector(".fn3d-recorder-stop").hidden = !on;
+        form.querySelector(".fn3d-recorder-stop").textContent = this.live ? "Stop and save" : "Cancel";
+        form.querySelector(".fn3d-recorder-close").title = this.live && on ? "Stop without saving" : "Close";
+        form.querySelector(".fn3d-recorder-time").textContent = "";
+        form.classList.toggle("fn3d-live", Boolean(this.live) && on);
+        const bar = form.querySelector("progress");
+        bar.hidden = !on;
+        bar.value = part || 0;
+    }
+
+    /** How much of their own moves someone has recorded, in seconds, and how much they can. */
+    showTime(time, most) {
+        const text = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+        this.$(".fn3d-recorder progress").value = time / most;
+        this.$(".fn3d-recorder-time").textContent = `${text(time)} of ${text(most)}`;
+    }
+
+    async record(what, format) {
+        const { scene, statistics } = this;
+        if (!scene || this.recording) return;
+        const recording = (this.recording = new AbortController());
+        const { signal } = recording;
+        const current = () => this.recording === recording;
+        const live = (this.live = what === "live" ? new AbortController() : null);
+        const status = this.$(".fn3d-recorder-status");
+        const kind = what === "history" && scene.motion.history?.journeys ? "moves" : what;
+        const name = `${this.fileName()}_${kind}.${format}`;
+        this.showProgress(0);
+        this.setBusy(!live);
+        status.textContent = "Recording… It will play at its own speed, not as fast as here. Please keep this tab open.";
+        (live ? scene.canvas : this.$(".fn3d-recorder-stop")).focus({ preventScroll: true });
+        try {
+            if (what === "history" && !scene.motion.history) {
+                statistics.open();
+                statistics.play();
+            }
+            const options = { what, format, title: this.pictureTitle(), signal };
+            const { blob, missing } = live
+                ? await recordLive(scene, this.$(".fn3d-stage"), {
+                      ...options,
+                      stop: live.signal,
+                      onTime: (time, most) => current() && this.showTime(time, most),
+                  })
+                : await record(scene, this.$(".fn3d-stage"), {
+                      ...options,
+                      onProgress: (part) => current() && this.showProgress(part),
+                  });
+            if (!current()) return;
+            saveAs(blob, name);
+            const size = (blob.size / 1e6).toLocaleString("en", { maximumFractionDigits: 1 });
+            status.textContent = `Saved in your downloads (${size} MB).${this.withoutPhotos(missing)}`;
+        } catch (error) {
+            if (!current()) return;
+            if (!signal.aborted) console.error(error);
+            status.textContent = signal.aborted ? "Cancelled." : `It couldn't be recorded: ${error.message}`;
+        } finally {
+            if (current()) {
+                this.recording = null;
+                this.live = null;
+                if (!live) statistics.eventShown = 0; // that was in the time of the recording
+                this.setBusy(false);
+                this.showProgress(null);
+            }
+        }
+    }
+
     /** Goes to a WikiTree ID, whichever group it's in, or picks out a name in the groups shown. */
     async find(text) {
         const found = this.$(".fn3d-found");
@@ -1117,18 +1446,39 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             found.textContent = "";
             return;
         }
-        const wanted = id.toLowerCase();
-        const mentions = [...this.data.people.values()].filter(
-            (p) =>
-                p !== person &&
-                String(p.bio || "")
-                    .toLowerCase()
-                    .replaceAll(" ", "_")
-                    .includes(wanted)
-        );
-        found.textContent =
-            (person ? `${id} isn't connected to anyone else here.` : `${id} isn't among the people found.`) +
-            (mentions.length ? ` Mentioned in the biography of ${mentions.map((p) => p.Name).join(", ")}.` : "");
+        // Not Smit-6410 for Smit-641, nor Goldsmit-641.
+        const wanted = id.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const mention = new RegExp(`(?<!\\p{L})${wanted}(?!\\d)`, "u");
+        const mentions = [...this.data.people.values()]
+            .filter((p) => p !== person && mention.test(String(p.bio || "").toLowerCase().replaceAll(" ", "_")))
+            .map((p) => p.Name);
+        const message = person ? `${id} isn't connected to anyone else here.` : `${id} isn't among the people found.`;
+        if (!mentions.length) {
+            this.showFound(message);
+            return;
+        }
+        const names = make("span", "", mentions.slice(0, MENTIONS_AT_FIRST).join(", "));
+        const others = mentions.length - MENTIONS_AT_FIRST;
+        if (others > 0) {
+            const all = () => names.replaceChildren(mentions.join(", "));
+            const more = `${others.toLocaleString("en")} more`;
+            names.append(" and ", makeButton("fn3d-found-more", more, "Show them all", all));
+        }
+        const whose = mentions.length === 1 ? "the biography" : "the biographies";
+        this.showFound(`${message} Mentioned in ${whose} of `, names, ".");
+    }
+
+    /** What Find has to say, with a button that closes it. */
+    showFound(...content) {
+        const close = makeButton("fn3d-found-close", "×", "Close", () => this.clearFind());
+        close.ariaLabel = "Close";
+        this.$(".fn3d-found").replaceChildren(make("div", "fn3d-found-text", ...content), close);
+    }
+
+    /** Empties the Find box, and takes away its message and the colours of the names it found. */
+    clearFind() {
+        this.$(".fn3d-find input").value = "";
+        this.find("");
     }
 
     /** Yellow for the birth surname, pale yellow for another surname, blue when all the words are in the full name. */
@@ -1145,18 +1495,24 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         };
         const here = this.scene?.highlight(matches) || 0;
         const total = [...this.data.people.values()].filter(matches).length;
-        this.$(".fn3d-found").textContent = phrase
-            ? `“${text}”: ${here.toLocaleString("en")} found${
-                  total > here ? `, and ${(total - here).toLocaleString("en")} who aren't shown` : ""
-              }.`
-            : "";
+        if (!phrase) {
+            this.$(".fn3d-found").textContent = "";
+            return;
+        }
+        const hidden = total > here ? `, and ${(total - here).toLocaleString("en")} who aren't shown` : "";
+        this.showFound(`“${text}”: ${here.toLocaleString("en")} found${hidden}.`);
     }
 
     /** Shows a person's details, with their close family, each of whom can be gone to. */
     showCard(profile, family) {
         const card = this.$(".fn3d-card");
         card.hidden = !profile;
-        if (!profile) return;
+        this.list.choose(profile);
+        this.showToast("");
+        if (!profile) {
+            card.classList.remove("fn3d-card-open");
+            return;
+        }
         if (!this.$(".fn3d-connect").hidden) this.chooseForConnection(profile);
         const group = this.data.groups.size > 1 && {
             label: this.groupInfo.get(profile.group)?.label || "none",
