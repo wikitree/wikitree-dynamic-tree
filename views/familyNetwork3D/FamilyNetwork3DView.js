@@ -103,7 +103,8 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.root = container.querySelector(".fn3d");
         const link = openedWithGo() ? {} : params;
         this.settings = { ...loadSettings(), ...settingsIn(link) };
-        this.linked = { statistics: link.statistics, born: link.born }; // to be opened once there are people
+        const { groups, statistics, born, play } = link;
+        this.linked = { groups, statistics, born, play }; // to be shown once there are people
         this.addressed = {}; // the search in the address of the page
         this.dna = null; // {kind, person}, or {kind: "test", people, text}
         this.connection = null; // the people from one to the other, once they are known
@@ -234,9 +235,40 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             places: this.$(".fn3d-places").value,
             dna: dna === "test" ? "" : dna,
             ...(waiting || this.linked ? this.linked : this.statistics.state),
+            groups: waiting ? this.linked?.groups : this.groupsForAddress(search),
         };
         const generations = USUAL[search.show];
         showInAddress(name, { ...search, ...shown }, { show: "relatives", degrees: USUAL.degrees, generations });
+    }
+
+    /** The group that is shown at first: that of the first ID asked for, or else the biggest one. */
+    firstGroup(data) {
+        return data.root?.group || data.groups.keys().next().value;
+    }
+
+    /**
+     * The groups shown, for the address: "all", "none" or the ID of someone in each; nothing if it's only the usual one.
+     * @param {object} search what is in the address with them; the groups mean nothing for another search than their own
+     */
+    groupsForAddress(search) {
+        const { data, shownGroups } = this;
+        if (JSON.stringify(search) !== JSON.stringify(this.searchedFor) || data.groups.size < 2) return "";
+        if (!shownGroups.size) return "none";
+        if (shownGroups.size === data.groups.size) return "all";
+        if (shownGroups.size === 1 && shownGroups.has(this.firstGroup(data))) return "";
+        // Private people can't be looked up by their ID, so somebody else has to stand for the group.
+        const ids = [...shownGroups].map((name) => data.groups.get(name)?.find((p) => p.Name && !p.isPrivate)?.Name);
+        return ids.filter(Boolean).join(",");
+    }
+
+    /** The groups to show at first: those that a link asks for, as far as they are here, or else the usual one. */
+    groupsToShow(data) {
+        const asked = this.linked?.groups;
+        if (asked === "all") return [...data.groups.keys()];
+        if (asked === "none") return [];
+        const found = idList(asked || "").map((id) => data.byName.get(id)?.group);
+        const names = [...new Set(found.filter(Boolean))];
+        return names.length ? names : [this.firstGroup(data)].filter(Boolean);
     }
 
     close() {
@@ -483,9 +515,9 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         }
 
         this.showPerson(search);
-        this.showAddress(search);
         this.loaded = null;
         this.clearResults();
+        this.showAddress(search); // without the groups of the people who were here before
         const loading = (this.loading = new AbortController());
         const current = () => this.loading === loading;
         this.showLoading(true);
@@ -505,10 +537,8 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             if (!current()) return;
             this.searchedFor = search;
             if (RELATIVE_MODES.includes(show)) this.loaded = { search, data };
-            // Draw the group of the first ID asked for, or else the biggest one.
-            const group = data.root?.group || data.groups.keys().next().value;
             this.connection = path;
-            await this.showResults(data, group ? [group] : []);
+            await this.showResults(data, this.groupsToShow(data));
         } catch (error) {
             // A newer search, or another view, has taken over.
             if (!current()) return;
@@ -539,8 +569,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         data.build();
         this.searchedFor = search;
         this.connection = null;
-        const group = data.root?.group || data.groups.keys().next().value;
-        await this.showResults(data, group ? [group] : [], false);
+        await this.showResults(data, this.groupsToShow(data), false);
         if (this.data !== data) return;
         this.setStatus(
             `${this.$(".fn3d-status").textContent} These people were already loaded: press Go to ask WikiTree again.`
@@ -559,11 +588,12 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
     async showResults(data, groupNames, scroll = true) {
         this.data = data;
         this.showGroups();
-        if (groupNames.length) await this.drawGroups(groupNames);
+        // Without any groups ticked, there is still a line that says what to do.
+        if (groupNames.length || data.groups.size) await this.drawGroups(groupNames);
         const { linked } = this;
         if (this.data === data) this.linked = null;
         if (this.connection) this.showConnection();
-        else if (linked?.statistics && this.data === data && this.statistics.openAt(linked));
+        else if ((linked?.statistics || linked?.play) && this.data === data && this.statistics.openAt(linked));
         else if (this.settings.dna && this.scene && this.data === data)
             // Statistics and Connect turn it off, but only until the next search.
             this.showDna({ kind: this.settings.dna, person: data.root });
@@ -830,6 +860,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
             group.querySelector("input").checked = shown;
         }
         this.colourGroups();
+        this.showAddress();
         const data = this.data;
         const lib = await loadThree();
         // Something else may have been asked for while three.js was loading.

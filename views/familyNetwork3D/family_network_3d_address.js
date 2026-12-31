@@ -10,12 +10,15 @@
  *   #name=Clemens-1&view=familynetwork3d&walls=1&places=region
  *   #name=Clemens-1&view=familynetwork3d&show=ancestors&repeats=1
  *   #name=Clemens-1&view=familynetwork3d&statistics=weddings&born=1800-1850
+ *   #name=Clemens-1&view=familynetwork3d&play=history, or play=moves
+ *   #view=familynetwork3d&place=Pitchford&groups=all, or none, or groups=Wilde-1,Smith-2: the groups that these people are in
  */
 
 const VIEW_ID = "familynetwork3d"; // as in index.js
 const SEARCH_PARAMS = ["place", "surname", "centuries", "category"];
 const ID_PARAMS = ["show", "ids", "degrees", "generations", "spouses", "relation"];
-const VIEW_PARAMS = ["walls", "repeats", "photos", "places", "dna", "statistics", "born"]; // what is shown of the people found
+// What is shown of the people found.
+const VIEW_PARAMS = ["groups", "walls", "repeats", "photos", "places", "dna", "statistics", "born", "play"];
 export const ADDRESS_PARAMS = [...SEARCH_PARAMS, ...ID_PARAMS, ...VIEW_PARAMS];
 const SOMEONE = "Clemens-1"; // Tree Apps opens nothing without somebody's ID, even when a view doesn't need one
 

@@ -153,11 +153,13 @@ const HELP = `
         The names may change their size meanwhile, as the page shows them as they will be. The card and the boxes aren't in the recording. If the key is hidden, it's left out. It's all made on your computer.
         Private people without a name here have none in it either, but if you are logged in, check whether it shows anyone whom only you can see.</li>
       <li><b>Copy link</b> copies the address of what you see, to paste into a message or a WikiTree page.</li>
-      <li>The <b>address</b> of the page changes with the tab, the settings and the statistics you choose, so you can bookmark
+      <li>The <b>address</b> of the page changes with the tab, the settings, the groups and the statistics you choose, so you can bookmark
         it or paste it as a link. You can also write one yourself: after <b>#view=familynetwork3d</b>, add <b>&amp;ids=</b> with
         <b>&amp;degrees=</b>, or with <b>&amp;show=ancestors</b> or <b>&amp;show=descendants</b> and <b>&amp;generations=</b>, or with
         <b>&amp;show=connection</b>; or else any of <b>&amp;place=</b>, <b>&amp;surname=</b>, <b>&amp;centuries=</b> and
-        <b>&amp;category=</b>.</li>
+        <b>&amp;category=</b>. The groups that are ticked are in it too: <b>&amp;groups=all</b> shows them all, and
+        <b>&amp;groups=</b> with some IDs shows the groups that those people are in. <b>&amp;play=history</b> or
+        <b>&amp;play=moves</b> starts playing as soon as the graph is there.</li>
     </ul>
     <p>This app is based on one written by Pierre Frappé.</p>
     <p>You can drag this box. To close it, double-click it, press Esc, or click the X in the top right corner.</p>`;

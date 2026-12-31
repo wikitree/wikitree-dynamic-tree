@@ -113,12 +113,19 @@ export class StatisticsPanel {
     /** What is shown, for the address of the page. */
     get state() {
         if (!this.isOpen) return {};
+        if (!this.player.hidden) return { play: this.playing };
         const topic = this.topic === "places" && this.detail === "region" ? REGIONS : this.topic;
         return { statistics: topic, born: this.period?.join("-") };
     }
 
-    /** Opens the box as an address says. Returns false if that isn't possible. */
-    openAt({ statistics, born }) {
+    /** Opens the box, or starts playing, as an address says. Returns false if that isn't possible. */
+    openAt({ statistics, born, play }) {
+        if (["history", "moves"].includes(play) && this.sceneNow()) {
+            this.open();
+            if (play === "history") this.play();
+            else this.playMoves(); // if nobody moved, the box stays open and says so
+            return true;
+        }
         const topic = statistics === REGIONS ? "places" : statistics;
         if (!Object.hasOwn(TOPICS, topic) || !this.sceneNow()) return false;
         this.topic = topic;
@@ -772,7 +779,7 @@ export class StatisticsPanel {
     // ---- The history
 
     play() {
-        this.startPlayer(this.statistics.milestones(this.dataNow().root));
+        this.startPlayer("history", this.statistics.milestones(this.dataNow().root));
         const scene = this.sceneNow();
         scene.motion.startHistory((state) => this.showYear(state));
         this.showPlayer();
@@ -811,7 +818,7 @@ export class StatisticsPanel {
                 text: `${displayName(profile)} is the first here to move to ${place}`,
             };
         });
-        this.startPlayer(events);
+        this.startPlayer("moves", events);
         this.player.classList.add("fn3d-on-map");
         this.moves = { years: moves.map((m) => m.year), missing };
         scene.shapeColours = new Map(
@@ -830,10 +837,15 @@ export class StatisticsPanel {
         line.hidden = !text;
     }
 
-    /** The player instead of the box, with nothing in it yet. */
-    startPlayer(events) {
+    /**
+     * The player instead of the box, with nothing in it yet.
+     * @param {string} playing "history" or "moves"
+     * @param {object[]} events what to say on the way
+     */
+    startPlayer(playing, events) {
         const scene = this.sceneNow();
         this.preparing = null;
+        this.playing = playing;
         this.box.hidden = true;
         this.picked = null;
         this.period = null;
