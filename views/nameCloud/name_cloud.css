@@ -11,7 +11,7 @@
   font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 0.95rem;
   line-height: 1.45;
-  overflow: hidden;
+  overflow: hidden auto; /* when a panel is open there can be more than fits */
 }
 .ncloud-app.ncloud-full {
   position: fixed;
@@ -68,7 +68,7 @@
 .ncloud-main {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: 1 0 16rem; /* the cloud always keeps some room, whatever panels are open */
   min-height: 0;
   border-top: 1px solid #e3e3dc;
 }
@@ -147,7 +147,9 @@
   width: 17rem;
   max-height: 70%;
   overflow-y: auto;
-  box-shadow: 0 0 0 2px #8fbf5a, 0 6px 20px rgba(60, 45, 20, 0.22);
+  box-shadow:
+    0 0 0 2px #8fbf5a,
+    0 6px 20px rgba(60, 45, 20, 0.22);
 }
 .ncloud-card[hidden] {
   display: none;
@@ -290,11 +292,31 @@
   font-weight: bold;
 }
 
+/* the note: above the cloud, so that it is seen before the cloud is there. It keeps a line's height while it is empty. */
 .ncloud-status {
+  box-sizing: border-box;
+  flex: none;
   margin: 0;
-  padding: 0.6rem 1.2rem 0.9rem;
-  color: #5a5a5a;
-  font-size: 0.85rem;
+  padding: 0.5rem 1.2rem;
+  min-height: 2.3rem;
+  border-top: 1px solid #e3e3dc;
+  background: #f8f8f4;
+  color: #393a3c;
+  font-size: 0.9rem;
+}
+/* what the cloud is waiting for: a button that looks like one */
+.ncloud-status .ncloud-action {
+  margin-left: 0.5rem;
+  padding: 0.3em 1em;
+  border: 1px solid #25422d;
+  border-radius: 0.4em;
+  background: #25422d;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.ncloud-status .ncloud-action:hover {
+  background: #35603f;
 }
 .ncloud-status.ncloud-error {
   color: #b3261e;
@@ -535,10 +557,10 @@
   margin: 0;
 }
 
-/* the version, under the note */
+/* the version, under the cloud */
 .ncloud-version {
-  margin: -0.4rem 0 0;
-  padding: 0 1.2rem 0.7rem;
+  margin: 0;
+  padding: 0.5rem 1.2rem 0.7rem;
   font-size: 0.72rem;
   text-align: right;
 }
@@ -550,4 +572,39 @@
 }
 .ncloud-version a:hover {
   text-decoration: underline;
+}
+
+/* a phone: the page scrolls, the cloud is as wide as the screen, and the list goes under it */
+@media (max-width: 700px) {
+  .ncloud-app:not(.ncloud-full) {
+    height: auto;
+  }
+  .ncloud-dialog {
+    height: auto;
+  }
+  .ncloud-main {
+    flex: none;
+    flex-direction: column;
+  }
+  .ncloud-stage:not(.ncloud-banner) {
+    flex: none;
+    height: min(88vw, 30rem); /* the shape of the tree's frame */
+  }
+  .ncloud-stage.ncloud-banner {
+    flex: none;
+  }
+  .ncloud-list {
+    width: 100%;
+    max-height: 22rem;
+    border-top: 1px solid #e3e3dc;
+    border-left: 0;
+  }
+  .ncloud-controls button,
+  .ncloud-controls select {
+    min-height: 2.2rem;
+  }
+  .ncloud-controls select,
+  .ncloud-querybox input {
+    max-width: 100%;
+  }
 }

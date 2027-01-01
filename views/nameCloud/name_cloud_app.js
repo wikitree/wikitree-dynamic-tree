@@ -16,6 +16,9 @@ import {
     DEFAULT_NAME_OPTIONS,
     PALETTES,
     VERSION,
+    AUTHOR_ID,
+    AUTHOR_URL,
+    HELP_URL,
     setPalette,
     BANNER_SCREENS,
     DEFAULT_BANNER_SCREEN,
@@ -34,8 +37,12 @@ import {
     unseenRows,
     seededRandom,
     parseWikiTreeId,
+    isLivingOrPrivate,
+    mostProfiles,
+    READ_FREELY,
+    READ_MANY,
 } from "./name_cloud_core.js";
-import { fetchScope } from "./name_cloud_data.js";
+import { APP_ID, ReadError, fetchScope } from "./name_cloud_data.js";
 import {
     BUILT_IN_PICTURES,
     DEFAULT_SENSITIVITY,
@@ -139,12 +146,12 @@ export function mountApp(container, key, options) {
         sensitivity: DEFAULT_SENSITIVITY,
         shapeNote: "",
         name: "",
+        shielded: false, // the person the cloud is of is living or private, so saved files do not name them
         id: String(key), // the person's WikiTree ID, once it is known (the Tree Apps page gives their number)
         loaded: {}, // what the API gave, by reach and amount, so ticking, shuffling and stepping back do not ask again
         raw: { entries: [], truncated: false },
         words: [],
         items: [],
-        people: 0,
         caption: "",
         selected: "", // the surname whose people are listed
         listShown: PAGE_SIZE,
@@ -307,12 +314,13 @@ export function mountApp(container, key, options) {
             <label>Paper <select id="ncloudPaper"></select></label>
           </div>
           <div class="ncloud-save-row">
-            <span id="ncloudSizeNote" class="ncloud-note"></span>
+            <span class="ncloud-note"><span id="ncloudSizeNote"></span> Living and private people are left out.</span>
             <span class="ncloud-spacer"></span>
             <button type="button" id="ncloudSaveCancel">Cancel</button>
             <button type="button" id="ncloudSaveGo" class="ncloud-primary">Save</button>
           </div>
         </div>
+        <p class="ncloud-status" id="ncloudStatus" role="status"></p>
         <div class="ncloud-main">
           <div class="ncloud-stage">
             <svg id="ncloudSvg" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -334,7 +342,6 @@ export function mountApp(container, key, options) {
             <div class="ncloud-unseen-body" id="ncloudUnseenBody"></div>
           </div>
         </div>
-        <p class="ncloud-status" id="ncloudStatus" role="status"></p>
         <p class="ncloud-version" id="ncloudVersion"></p>
       </div>
     </div>`);
@@ -468,6 +475,7 @@ export function mountApp(container, key, options) {
         form.action = "https://api.wikitree.com/api.php";
         [
             ["action", "clientLogin"],
+            ["appId", `TA-${APP_ID}`], // without one, WikiTree allows very few requests
             ["returnURL", window.location.href],
         ].forEach(([name, value]) => {
             const input = document.createElement("input");
@@ -511,9 +519,35 @@ export function mountApp(container, key, options) {
     })
         .text(`Name Cloud ${VERSION}`)
         .appendTo(find("#ncloudVersion"));
+    // who made it, and where its help is
+    find("#ncloudVersion")
+        .append(" · Created by ")
+        .append(
+            $("<a>", {
+                href: AUTHOR_URL,
+                target: "_blank",
+                rel: "noopener",
+                title: "The author's WikiTree profile",
+            }).text(AUTHOR_ID)
+        )
+        .append(" · ")
+        .append(
+            $("<a>", {
+                href: HELP_URL,
+                target: "_blank",
+                rel: "noopener",
+                title: "About and how to use Name Cloud, on WikiTree",
+            }).text("Help")
+        );
 
     const say = (text, isError = false) =>
         find("#ncloudStatus").text(text).removeAttr("title").toggleClass("ncloud-error", isError);
+    /** A button in the note, after what it says. */
+    const addToNote = (text, onClick, attributes = {}) =>
+        $("<button>", { type: "button", class: "ncloud-linkbutton", ...attributes })
+            .text(text)
+            .on("click", onClick)
+            .appendTo(find("#ncloudStatus").append(" "));
     const actionButtons = "#ncloudCopy, #ncloudSaveAs, #ncloudShuffle, #ncloudZoomIn, #ncloudZoomOut, #ncloudZoomReset";
     const wordFor = (text) => state.words.find((w) => w.text === text);
 
@@ -596,9 +630,9 @@ export function mountApp(container, key, options) {
     // ---- the name to feature, and the names to choose it from
     let featureNote = "";
     /** The word to feature: the one the member typed, found whatever its case. */
-    function featuredWord() {
+    function featuredWord(words = state.words) {
         const wanted = state.feature.trim().toLocaleUpperCase();
-        return wanted ? state.words.find((word) => word.text === wanted) : undefined;
+        return wanted ? words.find((word) => word.text === wanted) : undefined;
     }
     /** The names to offer as the member types in the Feature box, and whether the surname choices apply. */
     function fillNameChoices() {
@@ -607,7 +641,88 @@ export function mountApp(container, key, options) {
         find("#ncloudNameRow").prop("hidden", state.kind !== "surname");
     }
 
+    /** Lay these words out in the shape, and colour them. */
+    function placeWords(words, shape) {
+        // A featured name is laid out first, as if it were the commonest, so that it is the biggest and in the middle. The counts the
+        // member sees stay the true ones.
+        const featured = featuredWord(words);
+        const layoutWordsList = featured
+            ? [{ ...featured, count: words[0].count + 1 }, ...words.filter((word) => word !== featured)]
+            : words;
+        const layoutArgs = {
+            words: layoutWordsList,
+            measure: makeMeasure(),
+            fillGaps: state.fillGaps,
+            masks: shape.kind === "image" || shape.kind === "banner" ? shape.masks : oakMasks(shape),
+            look: shape.kind === "banner" ? "flat" : state.look, // the banner's words are packed tightly
+            fonts: shape.kind === "banner" ? BANNER_FONTS : undefined,
+            ink: inkOffsets, // the names take up their letters' room, so short ones can go inside the O and the D of long ones
+        };
+        // a whole picture (a photograph) is filled right up, with the names as big as will let every one fit
+        const items = shape.whole
+            ? layoutToFill({ ...layoutArgs, makeRandom: () => seededRandom(state.seed) })
+            : layoutWords({ ...layoutArgs, random: seededRandom(state.seed) });
+        items.forEach((item) => {
+            const word = words.find((w) => w.text === item.text);
+            if (word) item.count = word.count; // the true count, not the one that made a featured name the biggest
+        });
+        // every word one colour, when the member chose one for the banner
+        if (shape.kind === "banner" && shape.wordColor) items.forEach((item) => (item.color = shape.wordColor));
+        // a word in a picture's shape has the colour of the picture under it
+        if (shape.kind === "image") items.forEach((item) => (item.color = wordColour(shape, item)));
+        return items;
+    }
+
+    /** "3 surnames from 5 people (Ancestors, 5 generations, ...).", for the note and a saved PDF. */
+    function captionFor(words) {
+        const scope = scopeInfo();
+        const kind = kindById(state.kind);
+        // (a person with two first names is in two words, but is one person)
+        const people = new Set(words.flatMap((w) => w.entries)).size;
+        return (
+            `${pluralize(words.length, kind.noun, kind.nouns)} from ${pluralize(people, "person", "people")} ` +
+            (scope.group
+                ? `(${scope.name}: ${state.query}).`
+                : `(${scope.name}, ${state.amount[scope.id]} ${
+                      state.amount[scope.id] === 1 ? scope.unit : scope.units
+                  }, ${sideText()}${typesText()}).`)
+        );
+    }
+
+    /**
+     * What goes in a saved or copied picture: the cloud without anyone living or private, since the picture can be passed on. Returns
+     * { items, caption, left }, where `left` is how many people were left out; items is empty when nobody else is in the cloud.
+     */
+    function shareable() {
+        const chosen = chooseByRelation(state.raw.entries, state);
+        const safe = chosen.filter((entry) => !isLivingOrPrivate(entry.person));
+        const left = chosen.length - safe.length;
+        if (!left) return { items: state.items, caption: state.caption, left };
+        const words = groupNames(safe, state.kind, { two: state.two, prefixes: state.prefixes });
+        if (!words.length) return { items: [], caption: "", left };
+        return { items: placeWords(words, state.shape), caption: captionFor(words), left };
+    }
+    const leftOutText = (left) =>
+        left ? ` ${pluralize(left, "living or private person was", "living or private people were")} left out.` : "";
+    const NOBODY_TO_SHARE =
+        "Everyone in this cloud is living or has a private profile, so there is no picture to save or copy.";
+
     // ---- drawing the tree from what has been loaded
+    /** Take the drawing away: what it showed is no longer what the controls say. */
+    function clearCloud() {
+        hideCard();
+        closeUnseen();
+        state.raw = { entries: [], truncated: false };
+        state.words = [];
+        state.items = [];
+        state.caption = "";
+        wordGroups = new Map();
+        svg.replaceChildren();
+        tip.style.opacity = "0";
+        list.hidden = true; // (the name stays selected, and its list opens again if the new cloud has it)
+        closePanel();
+        $app.find(actionButtons).prop("disabled", true);
+    }
     /** Choose who to show, lay the words out, and draw. */
     function refresh() {
         hideCard();
@@ -615,8 +730,6 @@ export function mountApp(container, key, options) {
         const chosen = chooseByRelation(state.raw.entries, state);
         state.words = groupNames(chosen, state.kind, { two: state.two, prefixes: state.prefixes });
         fillNameChoices();
-        // (a person with two first names is in two words, but is one person)
-        state.people = new Set(state.words.flatMap((w) => w.entries)).size;
         $app.find(actionButtons).prop("disabled", !state.words.length);
         if (!state.words.length) {
             svg.replaceChildren();
@@ -662,55 +775,24 @@ export function mountApp(container, key, options) {
         if (shape.kind !== "banner") shape.look = state.look;
         state.shape = shape;
         fillSizes();
-        // A featured name is laid out first, as if it were the commonest, so that it is the biggest and in the middle. The counts the
-        // member sees stay the true ones.
         const featured = featuredWord();
-        const layoutWordsList = featured
-            ? [{ ...featured, count: state.words[0].count + 1 }, ...state.words.filter((word) => word !== featured)]
-            : state.words;
         featureNote =
             state.feature && !featured ? ` "${state.feature}" is not one of these ${kindById(state.kind).nouns}.` : "";
-        const layoutArgs = {
-            words: layoutWordsList,
-            measure: makeMeasure(),
-            fillGaps: state.fillGaps,
-            masks: shape.kind === "image" || shape.kind === "banner" ? shape.masks : oakMasks(shape),
-            look: shape.kind === "banner" ? "flat" : state.look, // the banner's words are packed tightly
-            fonts: shape.kind === "banner" ? BANNER_FONTS : undefined,
-            ink: inkOffsets, // the names take up their letters' room, so short ones can go inside the O and the D of long ones
-        };
-        // a whole picture (a photograph) is filled right up, with the names as big as will let every one fit
-        state.items = shape.whole
-            ? layoutToFill({ ...layoutArgs, makeRandom: () => seededRandom(state.seed) })
-            : layoutWords({ ...layoutArgs, random: seededRandom(state.seed) });
-        state.items.forEach((item) => {
-            const word = wordFor(item.text);
-            if (word) item.count = word.count; // the true count, not the one that made a featured name the biggest
-        });
-        // every word one colour, when the member chose one for the banner
-        if (shape.kind === "banner" && shape.wordColor) state.items.forEach((item) => (item.color = shape.wordColor));
-        // a word in a picture's shape has the colour of the picture under it
-        if (shape.kind === "image") state.items.forEach((item) => (item.color = wordColour(shape, item)));
+        state.items = placeWords(state.words, shape);
         wordGroups = renderTreeSvg(svg, state.items, shape).words;
         zoom.reset();
-        const shown = wordGroups.size;
         const scope = scopeInfo();
         const kind = kindById(state.kind);
-        state.caption =
-            `${pluralize(state.words.length, kind.noun, kind.nouns)} from ${pluralize(
-                state.people,
-                "person",
-                "people"
-            )} ` +
-            (scope.group
-                ? `(${scope.name}: ${state.query}).`
-                : `(${scope.name}, ${state.amount[scope.id]} ${scope.units}, ${sideText()}${typesText()}).`);
+        state.caption = captionFor(state.words);
         // the names that found no room are told: the first few in the note, and more when the pointer rests on it
         const left = state.words.filter((w) => !wordGroups.has(w.text)).map((w) => w.text);
         const unseenText = unseenNote(left, kind.noun, kind.nouns, UNSEEN_LISTED);
+        const sideParent = state.side === "father" ? "father" : "mother";
         const sideNote =
             scope.id === "ancestors" && state.side !== "both" && state.raw.entries.length <= 1
-                ? ` No ${state.side === "father" ? "father" : "mother"} is recorded for this person, so only they are shown.`
+                ? state.raw.hidden
+                    ? ` The ${sideParent}'s profile could not be read, so only this person is shown.`
+                    : ` No ${sideParent} is recorded for this person, so only they are shown.`
                 : "";
         const parentsNote =
             scope.id === "parents" && !state.parents.other && !state.parents.extra.some(Boolean)
@@ -739,10 +821,7 @@ export function mountApp(container, key, options) {
         );
         if (left.length > UNSEEN_LISTED) {
             state.unseen = left;
-            $("<button>", { "type": "button", "class": "ncloud-linkbutton", "aria-haspopup": "dialog" })
-                .text("See the list")
-                .on("click", openUnseen)
-                .appendTo(find("#ncloudStatus").append(" "));
+            addToNote("See the list", openUnseen, { "aria-haspopup": "dialog" });
         }
         if (state.selected) {
             if (wordFor(state.selected)) openList(state.selected, state.listShown);
@@ -751,8 +830,14 @@ export function mountApp(container, key, options) {
     }
 
     /** Ask the API for the reach and amount chosen (unless already loaded), then draw. */
-    async function load() {
+    /**
+     * `asked` is how the member asked for it. "open": the app has just opened, so only a small reach is read. "choice": a menu or the + and -
+     * buttons, which is one click. "draw": a Draw button, which is enough for any size. A reach too big for what was pressed waits for Draw.
+     */
+    async function load(asked = "draw") {
         const request = ++state.request;
+        const wanted = () => request === state.request;
+        clearCloud(); // nothing old is left to be taken for what is now chosen
         const { scope } = state;
         const group = scopeInfo().group;
         const query = group ? groupQuery(scope, state.query) : "";
@@ -765,38 +850,61 @@ export function mountApp(container, key, options) {
         syncControls();
         if (group && !query) {
             // nothing to look for yet
-            state.raw = { entries: [], truncated: false };
             return refresh();
         }
+        if (parents && parents.bad.length) return say(notAnId(parents.bad), true);
         if (state.loaded[cacheKey]) {
             // used again: it is now the newest
             const again = state.loaded[cacheKey];
             delete state.loaded[cacheKey];
             state.loaded[cacheKey] = again;
         } else {
+            const most = group
+                ? READ_MANY
+                : mostProfiles(scope, amount, {
+                      side,
+                      parents: parents ? 1 + parents.first.length + parents.second.length : 0,
+                  });
+            if ((asked === "open" && most > READ_FREELY) || (asked === "choice" && most >= READ_MANY)) {
+                say(
+                    group
+                        ? "This can be thousands of profiles, so they are read when you ask."
+                        : `${scopeInfo().name}, ${amount} ${amount === 1 ? scopeInfo().unit : scopeInfo().units}, can be ${
+                              most >= READ_MANY ? "a thousand profiles or more" : "hundreds of profiles"
+                          }, so they are read when you ask.`
+                );
+                addToNote("Draw the cloud", () => load("draw"), { id: "ncloudDrawNow", class: "ncloud-action" });
+                return;
+            }
             say("Counting names...");
-            $app.find(actionButtons).prop("disabled", true);
             try {
                 state.loaded[cacheKey] = await fetchScope(
                     scope,
                     key,
                     amount,
                     (count, generation, generations) => {
-                        if (request !== state.request) return;
+                        if (!wanted()) return;
                         const where = generation
                             ? `Reading generation ${generation} of ${generations}: `
                             : "Counting names: ";
                         say(`${where}${pluralize(count, "profile", "profiles")} read so far...`);
                     },
-                    { side, parents }
+                    { side, parents, wanted }
                 );
                 // keep only the newest few: a big CC7 is tens of thousands of profiles
                 Object.keys(state.loaded)
                     .slice(0, -MAX_KEPT)
                     .forEach((old) => delete state.loaded[old]);
             } catch (e) {
-                if (request === state.request)
-                    say("WikiTree could not be reached, so the word cloud could not be drawn.", true);
+                if (!wanted()) return; // given up because something else was chosen
+                const known = e instanceof ReadError;
+                say(known ? e.message : "WikiTree could not be reached, so the word cloud could not be drawn.", true);
+                if (known && e.link) {
+                    $("<a>", { href: e.link.href, target: "_blank", rel: "noopener" })
+                        .text(e.link.text)
+                        .appendTo(find("#ncloudStatus").append(" "));
+                }
+                addToNote("Try again", () => load("draw"), { class: "ncloud-action" });
                 return;
             }
         }
@@ -809,12 +917,14 @@ export function mountApp(container, key, options) {
             if (request !== state.request) return;
         }
         const root = state.raw.entries.find((e) => Number(e.person.Id) === Number(state.raw.rootId));
+        state.shielded = !!root && isLivingOrPrivate(root.person);
         state.name = root ? fullName(root.person) : state.name;
         state.id = (root && root.person.Name) || state.id;
         if (scope === "parents") {
             // no profile for the child: the cloud is named for the parents
             const named = (state.raw.roots || []).filter(Boolean);
             if (named.length) {
+                state.shielded = named.some((person) => isLivingOrPrivate(person));
                 state.name = `a child of ${named.map((person) => fullName(person)).join(" and ")}`;
                 state.id = named.map((person) => person.Name).join("-and-");
                 find("#ncloudParent1").text(named[0].Name);
@@ -912,7 +1022,9 @@ export function mountApp(container, key, options) {
     }
 
     /** Use a picture that comes with the view, loading it the first time. */
+    let shapeChoice = 0; // counts the choices of shape, so that a picture slow to load does not replace a later one
     async function useBuiltIn(picture) {
+        const choice = shapeChoice;
         try {
             if (!state.pictures[picture.id]) {
                 say("Loading the picture...");
@@ -922,11 +1034,13 @@ export function mountApp(container, key, options) {
                     whole: false, // the pictures that come with the view are designs with a background to cut away
                 };
             }
+            if (choice !== shapeChoice) return;
             state.picture = state.pictures[picture.id];
             state.leaveWhite = picture.leaveWhite;
             setShapeKind(picture.id);
             redraw();
         } catch (error) {
+            if (choice !== shapeChoice) return;
             say(error.message, true);
             setShapeKind(state.shapeKind); // back to what was working
         }
@@ -934,6 +1048,7 @@ export function mountApp(container, key, options) {
 
     find("#ncloudShapeKind").on("change", (e) => {
         const choice = e.target.value;
+        shapeChoice++;
         if (choice === "tree") {
             setShapeKind("tree");
             return redraw();
@@ -958,9 +1073,16 @@ export function mountApp(container, key, options) {
         find("#ncloudBannerWordColor").prop("hidden", state.bannerWords !== "one");
         redraw();
     });
+    // a colour chooser tells of every colour the pointer passes over: draw when it rests, or when one is chosen
+    let redrawTimer = 0;
+    const redrawForColour = (event) => {
+        clearTimeout(redrawTimer);
+        if (event.type === "change") redraw();
+        else redrawTimer = setTimeout(redraw, 200);
+    };
     find("#ncloudBannerWordColor").on("input change", (e) => {
         state.bannerWordColor = e.target.value;
-        redraw();
+        redrawForColour(e);
     });
     find("#ncloudBannerClear").on("change", (e) => {
         state.bannerClear = e.target.checked;
@@ -973,20 +1095,23 @@ export function mountApp(container, key, options) {
     });
     find("#ncloudBannerBackground").on("input change", (e) => {
         state.bannerBackground = e.target.value;
-        redraw();
+        redrawForColour(e);
     });
     find("#ncloudFile").on("change", async (e) => {
         const file = e.target.files && e.target.files[0];
         e.target.value = ""; // so the same picture can be chosen again
         if (!file) return setShapeKind(state.shapeKind);
         say("Reading the picture...");
+        const choice = ++shapeChoice;
         try {
             state.mine = { ...(await readImageFile(file)), name: file.name };
+            if (choice !== shapeChoice) return;
             state.picture = state.mine;
             state.leaveWhite = false;
             setShapeKind("image");
             redraw();
         } catch (error) {
+            if (choice !== shapeChoice) return;
             say(error.message, true);
             setShapeKind(state.shapeKind);
         }
@@ -1028,17 +1153,12 @@ export function mountApp(container, key, options) {
             bad,
         };
     }
+    const notAnId = (bad) =>
+        `"${bad.join('" and "')}" is not a WikiTree ID. Use the ID on the profile's page, such as Smith-123.`;
     const drawParents = () => {
         state.parents.other = String(find("#ncloudParent2").val()).trim();
         state.parents.extra = [find("#ncloudParent3").val(), find("#ncloudParent4").val()].map((v) => String(v).trim());
         state.parents.kind = find("#ncloudExtraKind").val();
-        const { bad } = parentIds();
-        if (bad.length) {
-            return say(
-                `"${bad.join('" and "')}" is not a WikiTree ID. Use the ID on the profile's page, such as Smith-123.`,
-                true
-            );
-        }
         closeList();
         load();
     };
@@ -1060,7 +1180,7 @@ export function mountApp(container, key, options) {
 
     find("#ncloudScope").on("change", (e) => {
         state.scope = e.target.value;
-        load();
+        load("choice");
     });
     // a category or a search is drawn when the member presses Draw (or Enter), not at every key
     const draw = () => {
@@ -1076,7 +1196,7 @@ export function mountApp(container, key, options) {
     const step = (by) => {
         const scope = scopeInfo();
         state.amount[scope.id] = clampAmount(scope.id, state.amount[scope.id] + by);
-        load();
+        load("choice");
     };
     find("#ncloudFewer").on("click", () => step(-1));
     find("#ncloudMore").on("click", () => step(1));
@@ -1091,7 +1211,7 @@ export function mountApp(container, key, options) {
         }
         state.biological = biological;
         state.adoptive = adoptive;
-        refresh();
+        redraw();
     });
     find("#ncloudFill").on("change", (e) => {
         state.fillGaps = e.target.checked;
@@ -1282,7 +1402,7 @@ export function mountApp(container, key, options) {
     const savedTitle = () =>
         scopeInfo().group
             ? `${kindById(state.kind).title} for ${state.query}`
-            : `${kindById(state.kind).title} of ${state.name || "this person"}`;
+            : `${kindById(state.kind).title} of ${state.shielded ? "a family" : state.name || "this person"}`;
     /** What goes in the name of a saved file: the person's WikiTree ID, or the category or search made safe to use in a file name. */
     const savedName = () =>
         scopeInfo().group
@@ -1290,7 +1410,9 @@ export function mountApp(container, key, options) {
                   .replace(/[^A-Za-z0-9]+/g, "-")
                   .replace(/^-+|-+$/g, "")
                   .slice(0, 40) || "group"
-            : state.id;
+            : state.shielded
+              ? "family"
+              : state.id;
 
     /** Show only the questions that go with the chosen file type, and say how big the picture will be. */
     function syncSavePanel() {
@@ -1341,16 +1463,21 @@ export function mountApp(container, key, options) {
         find("#ncloudSaveGo").prop("disabled", true);
         say("Preparing the file...");
         let blob = null;
+        const share = shareable();
+        if (!share.items.length) {
+            find("#ncloudSaveGo").prop("disabled", false);
+            return say(NOBODY_TO_SHARE, true);
+        }
         try {
             blob =
                 format.id === "pdf"
-                    ? await renderPdf(state.items, {
+                    ? await renderPdf(share.items, {
                           title: savedTitle(),
                           tree: state.shape,
-                          caption: state.caption,
+                          caption: share.caption,
                           paper: state.paper,
                       })
-                    : await renderImage(state.items, format.mime, width, state.shape);
+                    : await renderImage(share.items, format.mime, width, state.shape);
         } catch (e) {
             blob = null;
         }
@@ -1365,26 +1492,30 @@ export function mountApp(container, key, options) {
         }
         download(blob, exportFileName(savedName(), format.id, width, kindById(state.kind).file));
         closePanel();
-        say(`Saved as ${format.name}.`);
+        say(`Saved as ${format.name}.${leftOutText(share.left)}`);
     });
     find("#ncloudCopy").on("click", async () => {
+        const share = shareable();
+        if (!share.items.length) return say(NOBODY_TO_SHARE, true);
         try {
-            const blob = await renderImage(
-                state.items,
+            // the picture is given as a promise: Safari allows a copy only if it is asked for before any waiting
+            const picture = renderImage(
+                share.items,
                 "image/png",
                 widthFor(defaultSizeFor(state.shape), "", state.shape),
                 state.shape
-            );
-            await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-            say("Copied. Paste it into a post or a document.");
+            ).then((blob) => blob || Promise.reject(new Error("no picture")));
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+            say(`Copied. Paste it into a post or a document.${leftOutText(share.left)}`);
         } catch (e) {
             say("This browser would not copy the picture. Use Save as instead.", true);
         }
     });
 
-    load();
+    load("open");
     return {
         destroy() {
+            clearTimeout(redrawTimer);
             state.request++; // a load still under way is no longer wanted
             $(document).off("keydown.ncloud");
             $app.remove();
