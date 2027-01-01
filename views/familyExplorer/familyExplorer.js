@@ -213,12 +213,12 @@ function openExplorer(world, container, app) {
     <div class="chat-popup-header">
       <strong class="wbe-chart-title"></strong>
       <div class="chat-popup-controls">
-        <button type="button" class="small" data-act="up" title="Move to a parent">↑ Parents</button>
-        <button type="button" class="small" data-act="home" title="Back to where you started">${
+        <button type="button" class="btn btn-secondary btn-sm" data-act="up" title="Move to a parent">↑ Parents</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="home" title="Back to where you started">${
             homeName ? `Back to ${escapeText(homeName)}` : "Back to the start"
         }</button>
-        ${app.svg ? `<button type="button" class="small" data-act="svg" title="Save the view as SVG">SVG</button>` : ""}
-        <button type="button" class="small" data-act="png" title="Save the view as PNG">PNG</button>
+        ${app.svg ? `<button type="button" class="btn btn-secondary btn-sm" data-act="svg" title="Save the view as SVG">SVG</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-sm" data-act="png" title="Save the view as PNG">PNG</button>
       </div>
     </div>
     <div class="chat-popup-body">

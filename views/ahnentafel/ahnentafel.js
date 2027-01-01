@@ -369,7 +369,7 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
             let moreGenerationsButton = $("<button>", {
                 id: "moreGenerationsButton",
                 text: "1 More Generation",
-                class: "small",
+                class: "btn btn-secondary btn-sm",
             }).on("click", () => {
                 const generationsToAdd = parseInt(numberInput.val());
                 this.maxGeneration += generationsToAdd;
@@ -736,8 +736,8 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
                 this.settings.showGenderColors ? "checked" : ""
             }> Gender colors</label></span>
             <span id="exportControls" class="printer-option">
-                <button class="small" id="downloadExcel" title="Download all loaded ancestors as an Excel file">Excel</button>
-                <button class="small" id="downloadGedcom" title="Download all loaded ancestors as a GEDCOM file">GEDCOM</button>
+                <button class="btn btn-secondary btn-sm" id="downloadExcel" title="Download all loaded ancestors as an Excel file">Excel</button>
+                <button class="btn btn-secondary btn-sm" id="downloadGedcom" title="Download all loaded ancestors as a GEDCOM file">GEDCOM</button>
             </span>
         `;
 
@@ -807,8 +807,8 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
         if ($("#viewSwitcher").length === 0) {
             const switcherHTML = `
                 <span id="viewSwitcher" class="ahn-header-controls">
-                    <button class='small ${!this.settings.reportMode ? "active" : ""}' id='viewList' title="Switch to List View">List View</button>
-                    <button class='small ${this.settings.reportMode ? "active" : ""}' id='viewReport' title="Switch to Report View">Report View</button>
+                    <button class='btn btn-sm ${!this.settings.reportMode ? "active" : ""}' id='viewList' title="Switch to List View">List View</button>
+                    <button class='btn btn-sm ${this.settings.reportMode ? "active" : ""}' id='viewReport' title="Switch to Report View">Report View</button>
                 </span>`;
             $("#ahnentafelHeaderBox #help-button").before(switcherHTML);
 
@@ -1300,9 +1300,9 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
         const parentMode = this.parentModeMap.get(person.Id) || "adoptive";
         const wrapperClass = extraClass ? `parentModeToggle ${extraClass}` : "parentModeToggle";
 
-        return `<span class="${wrapperClass}"><button class="parentModeButton small ${
+        return `<span class="${wrapperClass}"><button class="parentModeButton btn btn-sm ${
             parentMode === "bio" ? "active" : ""
-        }" data-person-id="${person.Id}" data-mode="bio" title="Show biological parents">Biological</button><button class="parentModeButton small ${
+        }" data-person-id="${person.Id}" data-mode="bio" title="Show biological parents">Biological</button><button class="parentModeButton btn btn-sm ${
             parentMode === "adoptive" ? "active" : ""
         }" data-person-id="${person.Id}" data-mode="adoptive" title="Show adoptive parents">Adoptive</button></span>`;
     }
@@ -1750,7 +1750,7 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
     addFormatButton() {
         if ($("#formatButton").length === 0) {
             const buttonHTML = `
-                <button class="small" id="formatButton" title="Change the format of the birth and death details. Cycle through four options." style="${
+                <button class="btn btn-secondary btn-sm" id="formatButton" title="Change the format of the birth and death details. Cycle through four options." style="${
                     this.settings.reportMode ? "display:none" : ""
                 }">Format</button>
                 <span id="reportImageToggle" class="ahn-header-controls" style="${
@@ -1773,7 +1773,7 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
                     }> Relationship</label>
                     <span class="breadcrumbs-control"><label style="font-size: 0.9em; margin-left: 0.5em;"><input type="checkbox" id="ahnentafelShowBreadcrumbs" ${
                         this.settings.showBreadcrumbs ? "checked" : ""
-                    }> Path</label><button class="small" type="button" id="ahnentafelBreadcrumbDirection" title="Toggle path order">${
+                    }> Path</label><button class="btn btn-secondary btn-sm" type="button" id="ahnentafelBreadcrumbDirection" title="Toggle path order">${
                         this.settings.breadcrumbsReversed ? "↑" : "↓"
                     }</button></span>
                 </span>`;
@@ -2032,8 +2032,8 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
         if ($("#ahnentafelAncestorListNavButtons").length == 0) {
             const navButtonsHTML = `
         <div id="ahnentafelAncestorListNavButtons">
-            <button id="prevChange">◀</button>
-            <button id="nextChange">▶</button>
+            <button class="btn btn-secondary btn-sm" id="prevChange">◀</button>
+            <button class="btn btn-secondary btn-sm" id="nextChange">▶</button>
         </div>`;
             $("#ahnentafelHeaderBox #help-button").before(navButtonsHTML);
 

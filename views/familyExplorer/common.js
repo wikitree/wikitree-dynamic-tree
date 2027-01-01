@@ -67,12 +67,15 @@ export function addStyleOnce(id, css) {
     document.head.appendChild(style);
 }
 
+// The panel is as tall as the window below the app bar (which stays at the top when the page scrolls), and
+// the view container fits round it instead of keeping its usual 1000px minimum (tree.css).
 const CHART_CSS = `
-  .wbe-chart-popup { position: relative; display: flex; flex-direction: column; width: 100%; height: calc(100vh - 230px); min-height: 480px; border: 1px solid #d8d8d8; border-radius: 8px; background: #fff; overflow: hidden; box-sizing: border-box; }
+  #view-container:has(> .wbe-chart-popup) { min-height: 0; }
+  .wbe-chart-popup { position: relative; display: flex; flex-direction: column; width: 100%; height: calc(100vh - 90px); min-height: 480px; border: 1px solid #d8d8d8; border-radius: 8px; background: #fff; overflow: hidden; box-sizing: border-box; }
   .wbe-chart-popup .chat-popup-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .75rem; padding: .45rem .75rem; border-bottom: 1px solid #ececec; background: #fff; }
   .wbe-chart-popup .chat-popup-header > strong { flex: 1 1 12rem; min-width: 0; }
   .wbe-chart-popup .chat-popup-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .3rem; margin-left: auto; }
-  .wbe-chart-popup .chat-popup-controls button.small { white-space: nowrap; margin: 0; }
+  .wbe-chart-popup .chat-popup-controls button { white-space: nowrap; margin: 0; }
   .wbe-chart-popup .chat-popup-body { flex: 1; display: flex; flex-direction: column; padding: 0; min-height: 0; overflow: hidden; position: relative; }
   .wbe-chart-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid rgba(0,0,0,.08); font-size: 12px; }
   .wbe-chart-toolbar .wbe-chart-spacer { flex: 1; }
