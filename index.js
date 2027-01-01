@@ -224,6 +224,14 @@ window.addEventListener("DOMContentLoaded", (event) => {
             modules: ["views/familyGroupApp/familyGroupApp.js"],
             styles: ["views/familyGroupApp/familyGroupApp.css"],
         },
+        "familynetwork3d": {
+            title: "3D Family Network",
+            className: "FamilyNetwork3DView",
+            defaultPerson: "Clemens-1", // for links to a place, surname or category, which name nobody (see below)
+            needs: ["d3", "xlsx"],
+            modules: ["views/familyNetwork3D/FamilyNetwork3DView.js"],
+            styles: ["views/familyNetwork3D/family_network_3d.css"],
+        },
         "fanchart": {
             default: true, // shown in the selector the first time someone uses the page
             title: "Fan Chart",
@@ -379,6 +387,16 @@ window.addEventListener("DOMContentLoaded", (event) => {
             scripts: ["views/xTree/XTreeView.js"],
         },
     };
+
+    // The page opens nothing without somebody's ID, even when a link to an app doesn't need one. It remembers the last
+    // person looked at, so only on a first visit is there nobody: then an app's defaultPerson is used. This is done here
+    // because the app's own files aren't loaded yet.
+    const linkParams = new URLSearchParams(location.hash.slice(1));
+    const defaultPerson = apps[linkParams.get("view")]?.defaultPerson;
+    if (defaultPerson && !linkParams.get("name") && !/(^|; )viewTreePersonName=[^;]/.test(document.cookie)) {
+        linkParams.set("name", linkParams.get("ids")?.split(",")[0].trim() || defaultPerson);
+        history.replaceState(null, "", `#${linkParams}`);
+    }
 
     wtViewRegistry = new ViewRegistry(apps, appLibraries, new SessionManager(WikiTreeAPI, loginManager));
     wtViewRegistry.render();

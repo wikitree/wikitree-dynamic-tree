@@ -230,11 +230,7 @@ window.OneNameTrees = class OneNameTrees extends View {
           returned data to your desktop in a file. To return to this list in future, click the 'Load' button to load the
           saved file fairly quickly.
         </li>
-        <li>
-          If a query has over 10,000 results, you'll receive a warning that it could take a long time to load and a
-          suggestion to add a location or a century (or centuries).
-        </li>
-        <li>If a query has over 40,000 results (too many), you'll be asked to add a location or a century (or centuries) and go again.</li>
+        <li>If a query has over 5,000 results (too many), you'll be asked to add a location or a century (or centuries) and go again.</li>
         <li>Birth and death details of each person can be seen by clicking their birth and death years.</li>
         <li>Categories and stickers on a profile are shown after the birth and death dates.
           A key to the symbols can be found below (on this About page). One key one to know about it the red badge
