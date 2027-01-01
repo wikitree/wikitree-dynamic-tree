@@ -295,6 +295,8 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
                 <li><strong>Customizable View</strong>: Click the 'Format' button to cycle through four layout options for the birth and death details.</li>
                 <li><strong>Profile Links</strong>: Click an underlined link to go the WikiTree profile page for that person.</li>
                 <li><strong>In-app Links</strong>: Click on a non-underlined link to go to the person in the list.</li>
+                <li><strong>Save as web page</strong>: Save the list or the finished report as a single file which opens in any browser,
+                with working links. Use this on an iPhone or iPad, where saving as a PDF removes the links.</li>
                 <li><strong>Duplicates</strong>: Each generation shows the number of duplicates in each generation as "Num1 (Num2) duplicates".
                     <ul>
                         <li><strong>"Num1"</strong> shows the number of entries in the Ahnentafel that are additional appearances of an ancestor who has previously appeared on the list.</li>
@@ -715,6 +717,7 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
             <span id="exportControls" class="printer-option">
                 <button class="small" id="downloadExcel" title="Download all loaded ancestors as an Excel file">Excel</button>
                 <button class="small" id="downloadGedcom" title="Download all loaded ancestors as a GEDCOM file">GEDCOM</button>
+                <button class="small" id="saveWebPage" title="Save this list or report as a web page file, with working links">Save as web page</button>
             </span>
         `;
 
@@ -777,6 +780,11 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
         $("#downloadGedcom").on("click", (e) => {
             e.preventDefault();
             this.exportAncestorsToGedcom();
+        });
+
+        $("#saveWebPage").on("click", (e) => {
+            e.preventDefault();
+            this.saveAsWebPage();
         });
     }
 
@@ -1962,6 +1970,7 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
             $("#reportImageToggle").hide();
             $("#formatButton").show();
         }
+        this.updateSaveButton();
     }
 
     // Inside the AhnentafelAncestorList class
@@ -2200,6 +2209,12 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
         $("#buildReport").prop("disabled", busy);
         $("#cancelReport").prop("disabled", !busy);
         $("#reportGenerationSelect").prop("disabled", busy);
+        this.updateSaveButton();
+    }
+
+    // The list can be saved at any time, but the report only when it is finished.
+    updateSaveButton() {
+        $("#saveWebPage").prop("disabled", !!(this.settings.reportMode && this.reportState?.running));
     }
 
     async startReportBuild() {
@@ -2828,6 +2843,48 @@ window.AhnentafelAncestorList = class AhnentafelAncestorList {
             `${this.makeExportFileBase()}.ged`
         );
         wtViewRegistry.showNotice(`Downloaded GEDCOM export for ${exportAncestors.length} ancestors.`);
+    }
+
+    // Save the list or the report, whichever is showing, as a web page file (see views/shared/SaveAsWebPage.js).
+    saveAsWebPage() {
+        const isReport = this.settings.reportMode;
+        const rootPerson = this.ancestors.find((person) => person.Id === this.startId);
+        const remove = isReport
+            ? ["#ahnentafelReportStatus", ".report-parent-mode"]
+            : ["#masterToggle", ".toggleButton", ".descendantButton", ".parentModeToggle"];
+        if (isReport && !this.settings.showPhotos) {
+            remove.push(".report-photo", ".report-bio-image");
+        }
+        SaveAsWebPage.save({
+            element: isReport ? document.getElementById("ahnentafelReportWrapper") : this.copyListForSaving(),
+            title: `${isReport ? "Ancestors of" : "Ahnentafel Ancestor List:"} ${this.getDisplayName(rootPerson)}`,
+            fileName: this.makeExportFileBase(),
+            stylesheet: "views/ahnentafel/ahnentafel.css",
+            // Only the rules that style the list and the report: not the controls, and not the print rules.
+            keepRule: (rule) =>
+                /#ahnentafelAncestorList(?!Nav)|#ahnentafelReport|\.report-|\.detailsTable/.test(rule.selectorText || ""),
+            remove: remove.join(","),
+            css: "#ahnentafelAncestorList h2 { cursor: auto; }",
+            button: document.getElementById("saveWebPage"),
+        });
+    }
+
+    // In the app, a script takes you from one person in the list to another. The saved page has ordinary links instead.
+    copyListForSaving() {
+        const copy = document.getElementById("ahnentafelAncestorList").cloneNode(true);
+        const numberByPersonId = new Map();
+        copy.querySelectorAll(".ahnentafelPerson[data-ahnentafel-number]").forEach((person) => {
+            const number = person.dataset.ahnentafelNumber;
+            const personId = person.id.replace("person_", "");
+            if (!numberByPersonId.has(personId)) numberByPersonId.set(personId, number);
+            person.id = `ahnentafel_${number}`;
+            person.classList.remove("highlighted", "highlightedClick");
+        });
+        copy.querySelectorAll(".ahnentafelLink, .parentOf, .childOf").forEach((link) => {
+            const number = link.dataset.ahnentafelNumber || numberByPersonId.get(link.dataset.id);
+            if (number) link.setAttribute("href", `#ahnentafel_${number}`);
+        });
+        return copy;
     }
 
     buildReportShell(rootPerson) {

@@ -126,6 +126,8 @@ window.DescendantsView = class DescendantsView extends View {
                     <li><span class='button small'>Excel</span> downloads an Excel file of the descendants. 
                     This lists each of the currently loaded descendants in the order shown on this page, 
                     with their Aboville number and spouse data.</li>
+                    <li><span class='button small'>Save as web page</span> (in Report View) saves the finished report as a single file which opens in any browser, 
+                    with working links. Use this on an iPhone or iPad, where saving as a PDF removes the links.</li>
                     <li>📝 shows the person's biography and sources. This reveals the <label><input type="checkbox">Biographies</label> checkbox. This can show or hide all bios which have been loaded.</li>
                     <li>The small checkbox after the biography button highlights the person. 
                     This is useful when you're looking up and down the page and you're likely to forget which Jean or Marie you were looking at.</li>
@@ -187,6 +189,7 @@ window.DescendantsView = class DescendantsView extends View {
             <select id="reportGenerationSelect" title="Max generations for report"></select>
             <button class='small' id='buildReport' title="Generate a Family Tree Maker–style report">Build report</button>
             <button class='small' id='cancelReport' disabled title="Cancel report generation">Cancel</button>
+            <button class='small' id='saveReportHtml' disabled title="Save the report as a web page file, with working links">Save as web page</button>
             <label id="reportSpouseFilterLabel" title="Limit report to descendants with one spouse">Spouse filter:
                 <select id="reportSpouseFilter">
                     <option value="all">All spouses</option>
@@ -423,6 +426,12 @@ window.DescendantsView = class DescendantsView extends View {
             } else {
                 restart();
             }
+        });
+
+        $(container_selector).off("click", "#saveReportHtml");
+        $(container_selector).on("click", "#saveReportHtml", function (e) {
+            e.preventDefault();
+            saveReportAsHtml();
         });
 
         $(container_selector).off("click", "#printReport");
@@ -1228,6 +1237,29 @@ function downloadCsv(csv) {
     link.href = url;
     link.download = "data.csv";
     link.click();
+}
+
+// Save the finished report as a web page file (see views/shared/SaveAsWebPage.js).
+function saveReportAsHtml() {
+    const $wrapper = $("#descendantsReportWrapper");
+    const $report = $wrapper.find("#descendantsReport");
+    if (!$report.children().length) {
+        updateReportStatus("Build the report first.");
+        return;
+    }
+
+    const wtid = $report.find(".report-person").first().data("wtid") || "report";
+    SaveAsWebPage.save({
+        element: $wrapper[0],
+        title: $report.find(".report-main-title").text().trim() || "Descendants report",
+        fileName: `Descendants ${wtid}`,
+        stylesheet: "views/descendants/descendants.css",
+        // Only the rules that style the report itself: not the controls, and not the print rules.
+        keepRule: (rule) => /\.report-(?!mode)|#descendantsReportWrapper/.test(rule.selectorText || ""),
+        remove: "#descendantsReportStatus",
+        button: document.getElementById("saveReportHtml"),
+        css: "#descendantsReportWrapper { display: block; margin: 0; border: 0; }",
+    });
 }
 
 async function mergeSpouseDetails(people, fields) {
@@ -2742,6 +2774,7 @@ function setReportUiState({ busy }) {
     $("#buildReport").prop("disabled", busy);
     $("#cancelReport").prop("disabled", !busy);
     $("#printReport").prop("disabled", busy);
+    $("#saveReportHtml").prop("disabled", busy);
 }
 
 function setDescendantsDisplayMode(isReportMode) {

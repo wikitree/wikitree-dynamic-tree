@@ -11,6 +11,8 @@ Each ancestor has:
 
 The report also has a title, contents, summary findings (ancestors found per generation, countries of birth), a research note listing Ahnentafel positions with no profile, and indexes of names and locations (the locations under one heading per country, in alphabetical order). Use the browser's Print command to save a PDF: it starts with a title page, keeps links visible and clickable, and starts each generation and section on a new page.
 
+**Save as web page** saves the report as one HTML file instead (`views/shared/SaveAsWebPage.js`). Use it on an iPhone or iPad, which drop the links when they make a PDF. The images are inside the file, so it can be read offline.
+
 Privacy follows the API: you see what the WikiTree account you are logged in with is allowed to see (a profile manager or trusted-list member sees the living profiles they manage). Profiles the API returns without a name are shown as "Private", and relatives like that are counted ("2 living or private") rather than named. Tick **Hide living people** to also hide anyone the API flags as living, for a copy you will share. A generation whose only profiles are private or hidden has nothing to list, so it is left out (with a line in the "How to read this report" note saying so), and a starting person who is not listed is named on the title page by surname only.
 
 ## Options
