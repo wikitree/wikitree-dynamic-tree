@@ -111,11 +111,23 @@ function parseFamilies(s) {
         .filter((x) => x.trim())
         .map((x) => {
             const [l, k] = x.includes(":") ? x.split(":") : ["", x];
-            return { label: l.trim(), keys: k.split(",").map((y) => y.trim()).filter(Boolean).join(", ") };
+            return {
+                label: l.trim(),
+                keys: k
+                    .split(",")
+                    .map((y) => y.trim())
+                    .filter(Boolean)
+                    .join(", "),
+            };
         });
 }
 function formatFamilies(fams) {
-    const clean = (s) => encodeURIComponent(String(s).replace(/[|:,&#]/g, " ").trim());
+    const clean = (s) =>
+        encodeURIComponent(
+            String(s)
+                .replace(/[|:,&#]/g, " ")
+                .trim()
+        );
     return fams.map((f) => `${clean(f.label)}:${f.keys.map(clean).join(",")}`).join("|");
 }
 
@@ -126,7 +138,18 @@ export function mountApp(container, personId, opts = {}) {
     container.appendChild(root);
     const $ = (s) => root.querySelector(s);
 
-    const state = { people: new Map(), fams: [], ppy: 6, model: null, sel: null, filter: null, L: null, mode: "timeline", fromWikiTree: false, view: { x: 0, y: 0 } };
+    const state = {
+        people: new Map(),
+        fams: [],
+        ppy: 6,
+        model: null,
+        sel: null,
+        filter: null,
+        L: null,
+        mode: "timeline",
+        fromWikiTree: false,
+        view: { x: 0, y: 0 },
+    };
     let loadToken = 0,
         alive = true;
 
@@ -166,7 +189,9 @@ export function mountApp(container, personId, opts = {}) {
                 `<rect x="0" y="${b.top}" width="${L.width}" height="${b.h}" fill="${f.color}" fill-opacity="${i % 2 ? 0.06 : 0.1}"/>`
             );
             for (let x = PAD; x < L.width - 150; x += 700)
-                out.push(`<text class="af-bandname" x="${x}" y="${b.top + 18}" style="fill:${f.color}">${esc(f.label)}</text>`);
+                out.push(
+                    `<text class="af-bandname" x="${x}" y="${b.top + 18}" style="fill:${f.color}">${esc(f.label)}</text>`
+                );
         });
 
         // Axis
@@ -358,7 +383,7 @@ export function mountApp(container, personId, opts = {}) {
         }
         if (s.p) {
             const p = M.people.get(s.p);
-            info.innerHTML = `<p>${personInfo(p)}${p.wt ? `<br><a href="https://www.wikitree.com/wiki/${encodeURIComponent(p.wt)}" target="_blank" rel="noopener">Open ${esc(p.wt)} on WikiTree</a>` : ""}</p>`;
+            info.innerHTML = `<p>${personInfo(p)}${p.wt ? `<br><a href="https://www.wikitree.com/wiki/${encodeURIComponent(p.wt)}" target="_blank" rel="noopener">Go to ${esc(p.wt)}'s profile</a>` : ""}</p>`;
         } else if (s.cell) {
             const [i, j] = s.cell;
             const list = cellMarriages(M, s.cell);
@@ -418,8 +443,12 @@ export function mountApp(container, personId, opts = {}) {
             const m = M.marriages[+g.dataset.m];
             g.classList.toggle("af-dim", !!keep && !(keep.has(m.a) && keep.has(m.b)));
         });
-        svg.querySelectorAll("[data-l]").forEach((g) => g.classList.toggle("af-dim", !!keep && !keep.has(+g.dataset.l)));
-        svg.querySelectorAll("[data-k]").forEach((g) => g.classList.toggle("af-dim", !!keep && !keep.has(+g.dataset.k)));
+        svg.querySelectorAll("[data-l]").forEach((g) =>
+            g.classList.toggle("af-dim", !!keep && !keep.has(+g.dataset.l))
+        );
+        svg.querySelectorAll("[data-k]").forEach((g) =>
+            g.classList.toggle("af-dim", !!keep && !keep.has(+g.dataset.k))
+        );
         setInfo();
     }
 
@@ -520,7 +549,9 @@ export function mountApp(container, personId, opts = {}) {
         state.mode = mode;
         root.dataset.mode = mode;
         $(".af-intro").textContent = INTRO[mode];
-        root.querySelectorAll(".af-modes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+        root.querySelectorAll(".af-modes button").forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.mode === mode))
+        );
         $(".af-chartwrap").hidden = mode !== "timeline";
         $(".af-alt").hidden = mode === "timeline";
         render();
@@ -577,7 +608,10 @@ export function mountApp(container, personId, opts = {}) {
     function fitYears() {
         const M = state.model;
         if (!M) return;
-        state.ppy = Math.max(MIN_PPY, Math.min(MAX_PPY, (wrap.clientWidth - 2 * PAD - 200) / Math.max(1, M.end - M.start)));
+        state.ppy = Math.max(
+            MIN_PPY,
+            Math.min(MAX_PPY, (wrap.clientWidth - 2 * PAD - 200) / Math.max(1, M.end - M.start))
+        );
         state.view.x = 0;
         draw();
     }
@@ -771,7 +805,12 @@ export function mountApp(container, personId, opts = {}) {
         acPick = onPick;
         ac.innerHTML =
             (heading ? `<li class="af-achead" role="presentation">${esc(heading)}</li>` : "") +
-            items.map((e, i) => `<li role="option" id="${ac.id}-${i}" data-i="${i}" aria-selected="false">${suggestionHtml(e)}</li>`).join("");
+            items
+                .map(
+                    (e, i) =>
+                        `<li role="option" id="${ac.id}-${i}" data-i="${i}" aria-selected="false">${suggestionHtml(e)}</li>`
+                )
+                .join("");
         const s = $(".af-setup").getBoundingClientRect(),
             r = input.getBoundingClientRect();
         ac.style.left = r.left - s.left + "px";
@@ -793,7 +832,9 @@ export function mountApp(container, personId, opts = {}) {
     }
     function acMove(d) {
         acActive = (acActive + d + acItems.length + (acActive < 0 && d < 0 ? 1 : 0)) % acItems.length;
-        ac.querySelectorAll("[role=option]").forEach((li, i) => li.setAttribute("aria-selected", String(i === acActive)));
+        ac.querySelectorAll("[role=option]").forEach((li, i) =>
+            li.setAttribute("aria-selected", String(i === acActive))
+        );
         acFor.setAttribute("aria-activedescendant", `${ac.id}-${acActive}`);
         ac.querySelector(`[data-i="${acActive}"]`).scrollIntoView({ block: "nearest" });
     }
@@ -1000,7 +1041,9 @@ export function mountApp(container, personId, opts = {}) {
                 (items.length
                     ? `<ol>${items.join("")}</ol>`
                     : `<p class="af-small">None of the people who married into these families share a birth surname.</p>`) +
-                (found.singles ? `<p class="af-small">${found.singles} other surname${found.singles === 1 ? "" : "s"} married in once.</p>` : "");
+                (found.singles
+                    ? `<p class="af-small">${found.singles} other surname${found.singles === 1 ? "" : "s"} married in once.</p>`
+                    : "");
             box.hidden = false;
             box.onclick = (e) => {
                 if (e.target.closest("[data-close]")) {
@@ -1078,7 +1121,10 @@ export function mountApp(container, personId, opts = {}) {
             .then((f) => {
                 if (!alive || token !== loadToken) return;
                 if (!f) throw new Error("Couldn't read the start profile.");
-                famRows([{ ...f, auto: true }, { label: "", keys: "" }]);
+                famRows([
+                    { ...f, auto: true },
+                    { label: "", keys: "" },
+                ]);
                 loadAndDraw();
             })
             .catch((e) => {
