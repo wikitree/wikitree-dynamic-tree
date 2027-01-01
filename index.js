@@ -198,6 +198,12 @@ window.addEventListener("DOMContentLoaded", (event) => {
             scripts: ["views/descendants/descendants.js"],
             styles: ["views/descendants/descendants.css"],
         },
+        "familyExplorer": {
+            title: "Family Explorer",
+            className: "FamilyExplorerView",
+            needs: ["d3"],
+            modules: ["views/familyExplorer/familyExplorer.js"],
+        },
         "familygroup": {
             title: "Family Group View",
             className: "FamilyView",
@@ -229,6 +235,12 @@ window.addEventListener("DOMContentLoaded", (event) => {
             className: "FractalView",
             needs: ["fanChartCommon", "jsPDF"],
             modules: ["views/fractalTree/FractalView.js"],
+        },
+        "galaxyExplorer": {
+            title: "Galaxy Explorer",
+            className: "GalaxyExplorerView",
+            needs: ["d3"],
+            modules: ["views/familyExplorer/familyExplorer.js"],
         },
         "genealogyReport": {
             title: "Genealogy Report",

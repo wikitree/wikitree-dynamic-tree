@@ -38,14 +38,25 @@
 }
 
 #ahnentafelBreadcrumbDirection:disabled {
+  background-color: #25422d;
   opacity: 0.5;
   cursor: default;
 }
 
+#formatButton {
+  margin-left: 0.5em;
+}
+
 #viewSwitcher {
+  display: inline-flex;
+  gap: 0;
   border: 1px solid #ccc;
   border-radius: 4px;
   overflow: hidden;
+}
+
+#ahnentafelHeaderBox .btn {
+  white-space: nowrap;
 }
 
 #viewSwitcher button {
@@ -520,7 +531,7 @@
   cursor: pointer;
   border-radius: 3px;
 }
-.parentModeToggle .parentModeButton.small {
+.parentModeToggle .parentModeButton.btn-sm {
   font-size: 0.85em;
 }
 .parentModeToggle .parentModeButton.active {
@@ -663,14 +674,14 @@
 
 #ahnentafelAncestorListNavButtons button:disabled {
   background-color: #cccccc;
-  color: #666666;
+  color: #666666 !important;
   border: 1px solid #999999;
 }
 
 /* Additional hover effect for disabled buttons */
 #ahnentafelAncestorListNavButtons button:disabled:hover {
   background-color: #cccccc;
-  color: #666666;
+  color: #666666 !important;
 }
 
 #ahnentafelHeaderBox {
