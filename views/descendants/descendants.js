@@ -110,9 +110,9 @@ window.DescendantsView = class DescendantsView extends View {
                     <li>The "Show to Generation [x]" box shows all the descendants who have been loaded up to that generation. 
                         You may need to expand a lot more lines to see all the descendants. 
                         Clicking the box shows up to the current number of generations; changing it changes it.</li>
-                    <li><span class='button small'>X</span> shows only the descendants who may have an X chromosome from the primary person.</li>
-                    <li id="yExplanation"><span class='button small'>Y</span> shows only the descendants who may have a Y chromosome from the primary person.</li>
-                    <li id="mtExplanation"><span class='button small'>MT</span> shows only the descendants who may have mitochondrial DNA from the primary person. 
+                    <li><span class='btn btn-secondary btn-sm'>X</span> shows only the descendants who may have an X chromosome from the primary person.</li>
+                    <li id="yExplanation"><span class='btn btn-secondary btn-sm'>Y</span> shows only the descendants who may have a Y chromosome from the primary person.</li>
+                    <li id="mtExplanation"><span class='btn btn-secondary btn-sm'>MT</span> shows only the descendants who may have mitochondrial DNA from the primary person. 
                         Clicking MT twice removes all deceased males.</li>
                     <li><label><input type="checkbox">Spouses</label> shows or hides all spouses.</li>
                     <li><label><input type="checkbox">Childless</label> Shows or hides any descendants who have/had no children.</li>
@@ -122,8 +122,8 @@ window.DescendantsView = class DescendantsView extends View {
                     <li><label><input type="checkbox">WT ID</label> shows or hides WikiTree IDs.</li>
                     <li><label><input type="checkbox">Aboville #</label> shows or hides Aboville numbers. <br>
                     e.g. 1.3.4 = primary person's 1st child's 3rd child's 4th child.</li>
-                    <li><span class='button small'>CSV</span> downloads a CSV file of the descendants. This is formatted in a special way.</li>
-                    <li><span class='button small'>Excel</span> downloads an Excel file of the descendants. 
+                    <li><span class='btn btn-secondary btn-sm'>CSV</span> downloads a CSV file of the descendants. This is formatted in a special way.</li>
+                    <li><span class='btn btn-secondary btn-sm'>Excel</span> downloads an Excel file of the descendants. 
                     This lists each of the currently loaded descendants in the order shown on this page, 
                     with their Aboville number and spouse data.</li>
                     <li>📝 shows the person's biography and sources. This reveals the <label><input type="checkbox">Biographies</label> checkbox. This can show or hide all bios which have been loaded.</li>
@@ -151,20 +151,20 @@ window.DescendantsView = class DescendantsView extends View {
         $(`<div id='descendantsButtons'>
         <fieldset id="helpEtc">
         <span id="viewSwitcher">
-            <button class='small active' id='viewTree' title="Switch to Tree View">Tree View</button>
-            <button class='small' id='viewReport' title="Switch to Report View">Report View</button>
+            <button class='btn btn-sm active' id='viewTree' title="Switch to Tree View">Tree View</button>
+            <button class='btn btn-sm' id='viewReport' title="Switch to Report View">Report View</button>
         </span>
-        <button class='small download' id='downloadCSV' title="Download data as CSV">CSV</button>
-        <button class='small download' id='excelOut' title="Download data as Excel">Excel</button>
-        <button class='small' id='printReport' title="Print the current view">Print</button>
-        <button class='small' id='showHelp' title="Show help">?</button>
+        <button class='btn btn-secondary btn-sm download' id='downloadCSV' title="Download data as CSV">CSV</button>
+        <button class='btn btn-secondary btn-sm download' id='excelOut' title="Download data as Excel">Excel</button>
+        <button class='btn btn-secondary btn-sm' id='printReport' title="Print the current view">Print</button>
+        <button class='btn btn-secondary btn-sm' id='showHelp' title="Show help">?</button>
         </fieldset>
 
         <fieldset id="treeViewControls">
-            <button class='small' id='remove' style='display:none' title="Remove selected item"></button>
-            <button class='small dna off' id='xButton' title="Toggle people with a possible X chromosome from the primary person">X</button>
-            <button class='small dna off' id='yButton' title="Toggle people with a Y chromosome from the primary person">Y</button>
-            <button class='small dna off' id='mtButton' title="Click to show only descendants with mtDNA from the primary person">MT</button>
+            <button class='btn btn-secondary btn-sm' id='remove' style='display:none' title="Remove selected item"></button>
+            <button class='btn btn-secondary btn-sm dna off' id='xButton' title="Toggle people with a possible X chromosome from the primary person">X</button>
+            <button class='btn btn-secondary btn-sm dna off' id='yButton' title="Toggle people with a Y chromosome from the primary person">Y</button>
+            <button class='btn btn-secondary btn-sm dna off' id='mtButton' title="Click to show only descendants with mtDNA from the primary person">MT</button>
             <select id="generationSelect" title="Select generation"></select>
             <label title="Show spouses"><input type="checkbox" id="showSpouses">Spouses</label>
             <label title="Show childless"><input type="checkbox" id="showChildless">Childless</label>
@@ -185,8 +185,8 @@ window.DescendantsView = class DescendantsView extends View {
         </fieldset>
         <fieldset id="reportControls">
             <select id="reportGenerationSelect" title="Max generations for report"></select>
-            <button class='small' id='buildReport' title="Generate a Family Tree Maker–style report">Build report</button>
-            <button class='small' id='cancelReport' disabled title="Cancel report generation">Cancel</button>
+            <button class='btn btn-secondary btn-sm' id='buildReport' title="Generate a Family Tree Maker–style report">Build report</button>
+            <button class='btn btn-secondary btn-sm' id='cancelReport' disabled title="Cancel report generation">Cancel</button>
             <label id="reportSpouseFilterLabel" title="Limit report to descendants with one spouse">Spouse filter:
                 <select id="reportSpouseFilter">
                     <option value="all">All spouses</option>
