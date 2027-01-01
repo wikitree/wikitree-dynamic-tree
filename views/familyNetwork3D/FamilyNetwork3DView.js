@@ -88,11 +88,12 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
 
     async init(container_selector, person_id, params = {}) {
         const container = document.querySelector(container_selector);
+        const withGo = openedWithGo();
         // The person chosen at the top of the page.
         const name = window.wtViewRegistry?.getCurrentWtId() || String(person_id);
         // The registry empties the container and calls init again, without close, when GO is pressed for the same view.
         // Then only the person changes: the tab and the settings stay as they are.
-        if (this.root && openedWithGo()) {
+        if (this.root && withGo) {
             container.append(this.root);
             this.changePerson(name);
             await this.search(this.readForm());
@@ -101,7 +102,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.close();
         container.innerHTML = template(USUAL, MOST);
         this.root = container.querySelector(".fn3d");
-        const link = openedWithGo() ? {} : params;
+        const link = withGo ? {} : params;
         this.settings = { ...loadSettings(), ...settingsIn(link) };
         const { groups, statistics, born, play } = link;
         this.linked = { groups, statistics, born, play }; // to be shown once there are people
@@ -121,7 +122,7 @@ window.FamilyNetwork3DView = class FamilyNetwork3DView extends View {
         this.addEvents();
         this.showSettings();
 
-        this.writeForm({ ids: name, ...link }, !openedWithGo() && !params.ids);
+        this.writeForm({ ids: name, ...link }, !withGo && !params.ids);
         await this.search(this.readForm());
     }
 

@@ -20,29 +20,34 @@ const ID_PARAMS = ["show", "ids", "degrees", "generations", "spouses", "relation
 // What is shown of the people found.
 const VIEW_PARAMS = ["groups", "walls", "repeats", "photos", "places", "dna", "statistics", "born", "play"];
 export const ADDRESS_PARAMS = [...SEARCH_PARAMS, ...ID_PARAMS, ...VIEW_PARAMS];
-const SOMEONE = "Clemens-1"; // Tree Apps opens nothing without somebody's ID, even when a view doesn't need one
 
-let goPressed = false;
+// This file is only loaded when the view is first used, which may be after GO was pressed: unless the address asks for
+// this view, it was chosen at the top of the page.
+let goPressed = new URLSearchParams(location.hash.slice(1)).get("view") !== VIEW_ID;
 
-/** Whether the view is being opened with the GO button at the top of the page, and not by an address. */
-export const openedWithGo = () => goPressed;
+/**
+ * Whether the view is being opened with the GO button at the top of the page, and not by an address. To be called once each
+ * time it is opened: a press counts for one opening only.
+ */
+export function openedWithGo() {
+    const pressed = goPressed;
+    goPressed = false;
+    return pressed;
+}
 
-/** To be called before Tree Apps reads the address. */
+/** To be called once, when the view is loaded. */
 export function watchAddress() {
     // Tree Apps presses GO itself to open an address: only a real press means the person beside the button is wanted.
     document.addEventListener(
         "click",
         (event) => {
-            if (event.target.closest?.("#show-btn")) goPressed = event.isTrusted;
+            if (!event.target.closest?.("#show-btn")) return;
+            goPressed = event.isTrusted && document.querySelector("#view-select")?.value === VIEW_ID;
         },
         true
     );
-    // It remembers the last person looked at, so only on a first visit is there nobody.
-    const params = new URLSearchParams(location.hash.slice(1));
-    if (params.get("view") !== VIEW_ID || params.get("name") || /(^|; )viewTreePersonName=[^;]/.test(document.cookie))
-        return;
-    params.set("name", params.get("ids")?.split(",")[0].trim() || SOMEONE);
-    history.replaceState(null, "", `#${params}`);
+    // A press that opened nothing, such as with a wrong ID, doesn't count for an address that is followed later.
+    window.addEventListener("hashchange", () => (goPressed = false));
 }
 
 /**
