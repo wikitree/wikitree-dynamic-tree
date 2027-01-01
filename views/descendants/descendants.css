@@ -125,11 +125,15 @@ body.report-mode #reportControls {
 #viewSwitcher {
   display: inline-flex; /* Keep buttons together */
   margin-right: 0.5em; /* Minor spacing from other buttons */
+  border: 1px solid #25422d;
+  border-radius: 4px;
+  overflow: hidden;
 }
 
 #viewSwitcher button {
   margin: 0; /* Remove default margins to join them */
-  padding: 0.2em 0.8em; /* Slightly wider click area */
+  background-color: #fff;
+  color: #25422d;
 }
 
 /* Join the buttons */
@@ -799,15 +803,21 @@ body.descendants a.profileLink:visited {
 #descendants li img.dna {
   margin-left: 0.5em;
 }
+#descendantsButtons #cancelReport:disabled {
+  background-color: #25422d;
+  opacity: 0.5;
+}
+
 #descendantsButtons button.on {
-  background-color: gold;
-  color: black;
+  /* !important: the site's .btn-secondary forces its text (and, when focused, background) colour */
+  background-color: gold !important;
+  color: black !important;
   border: 1px solid darkorange;
 }
 
 #descendantsButtons button.hideMales {
-  background-color: pink;
-  color: black;
+  background-color: pink !important;
+  color: black !important;
   border: 1px solid red;
 }
 
@@ -850,7 +860,7 @@ body.descendants #closeHelp {
   padding: 0.2em;
 }
 
-#descendantsHelp span.button {
+#descendantsHelp span.btn {
   padding: 0.2em;
   margin: 0;
 }
