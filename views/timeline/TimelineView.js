@@ -48,34 +48,38 @@ window.TimelineView = class TimelineView extends View {
             if (focus.Parents) {
                 var parentIDs = Object.keys(focus.Parents);
                 for (var i = 0; i < Object.keys(focus.Parents).length; i++) {
-                    if (focus.Parents[parentIDs[i]].BirthDate) {
-                        buildEvents(focus.Parents[parentIDs[i]], "Parent", 1);
-                    }
+                    buildEvents(focus.Parents[parentIDs[i]], "Parent", 1);
                 }
             }
             if (focus.Siblings) {
                 var siblingIDs = Object.keys(focus.Siblings);
                 for (var i = 0; i < Object.keys(focus.Siblings).length; i++) {
-                    if (focus.Siblings[siblingIDs[i]].BirthDate) {
-                        buildEvents(focus.Siblings[siblingIDs[i]], "Sibling", 2);
-                    }
+                    buildEvents(focus.Siblings[siblingIDs[i]], "Sibling", 2);
                 }
             }
             if (focus.Spouses) {
                 var spouseIDs = Object.keys(focus.Spouses);
                 for (var i = 0; i < Object.keys(focus.Spouses).length; i++) {
-                    if (focus.Spouses[spouseIDs[i]].BirthDate) {
-                        buildEvents(focus.Spouses[spouseIDs[i]], "Spouse", 3);
-                    }
+                    buildEvents(focus.Spouses[spouseIDs[i]], "Spouse", 3);
                 }
             }
             if (focus.Children) {
                 var childIDs = Object.keys(focus.Children);
                 for (var i = 0; i < Object.keys(focus.Children).length; i++) {
-                    if (focus.Children[childIDs[i]].BirthDate) {
-                        buildEvents(focus.Children[childIDs[i]], "Child", 4);
-                    }
+                    buildEvents(focus.Children[childIDs[i]], "Child", 4);
                 }
+            }
+
+            /* Work out where a date goes on the timeline, and how to label it. An unknown
+             * month or day becomes 01. Without a date (private profiles) we use the decade.
+             * Returns null if neither is known.
+             */
+            function getTimelineDate(date, decade) {
+                if (date && !date.startsWith("0000")) {
+                    return { start: date.replace(/-00/g, "-01"), label: date.split("-")[0] };
+                }
+                const year = parseInt(decade);
+                return isNaN(year) ? null : { start: `${year}-01-01`, label: decade };
             }
 
             /* This is a function to check dates and decide on markers (start only) and
@@ -91,7 +95,7 @@ window.TimelineView = class TimelineView extends View {
                     var color = "blue";
                 }
 
-                if (x.Privacy >= 50) {
+                if (x.Privacy >= 50 && x.BirthDate && x.DeathDate) {
                     // Person is at least Public. Dates are shown.
                     if (x.IsLiving == 0) {
                         // Person is considered deceased.
@@ -185,80 +189,69 @@ window.TimelineView = class TimelineView extends View {
                          * reformat this to be "today" on the timeline to show a full
                          * timespan instead of a simple marker.
                          */
+                        var birth = getTimelineDate(x.BirthDate, x.BirthDateDecade);
+                        if (!birth) {
+                            return;
+                        }
                         var death = new Date().toISOString().split("T")[0];
-                        var birth = x.BirthDate;
                         list.push({
                             id: x.Name,
-                            content: `${relation}${x.ShortName} (b. ${birth})`,
-                            start: birth,
+                            content: `${relation}${x.ShortName} (b. ${x.BirthDate})`,
+                            start: birth.start,
                             end: death,
                             className: color,
                             group: z,
                         });
                     }
                 } else {
-                    // Person has restricted information. No dates are shown, only decades.
+                    // Person has restricted information (or missing dates). Usually only decades are available.
+                    var birth = getTimelineDate(x.BirthDate, x.BirthDateDecade);
+                    var death = getTimelineDate(x.DeathDate, x.DeathDateDecade);
                     if (x.IsLiving == 0) {
                         // Person is private and considered deceased.
-                        if (x.BirthDateDecade == "unknown" && x.DeathDateDecade == "unknown") {
+                        if (!birth && !death) {
                             // Birth and Death both unknown. We could estimate the dates
                             // but let's skip it for now and not display anything.
-                        } else if (x.BirthDateDecade != "unknown" && x.DeathDateDecade == "unknown") {
-                            // Birth is known, Death is unknown - marker only
-                            var birth = parseInt(x.BirthDateDecade.replace("s"));
+                        } else if (!birth || !death) {
+                            // Only one of Birth and Death is known - marker only
                             list.push({
                                 id: x.Name,
-                                content: `${relation}${x.ShortName} (b. ${birth}; d. unknown)`,
-                                start: `${birth}-01-01`,
-                                className: "red",
-                                group: z,
-                            });
-                        } else if (x.BirthDateDecade == "unknown" && x.DeathDateDecade != "unknown") {
-                            // Birth is unknown, Death is known
-                            var death = parseInt(x.DeathDateDecade.replace("s"));
-                            list.push({
-                                id: x.Name,
-                                content: `${relation}${x.ShortName} (b. unknown; d. ${death})`,
-                                start: `${death}-01-01`,
+                                content: `${relation}${x.ShortName} (b. ${birth ? birth.label : "unknown"}; d. ${
+                                    death ? death.label : "unknown"
+                                })`,
+                                start: (birth || death).start,
                                 className: "red",
                                 group: z,
                             });
                         } else {
-                            var birth = x.BirthDate || `${parseInt(x.BirthDateDecade)}-01-01`;
-                            var death = x.DeathDate || `${parseInt(x.DeathDateDecade)}-01-01`;
-                            var birthLabel = x.BirthDate ? birth.split("-")[0] : x.BirthDateDecade;
-                            var deathLabel = x.DeathDate ? death.split("-")[0] : x.DeathDateDecade;
                             list.push({
                                 id: x.Name,
-                                content: `${relation}${x.ShortName} (b. ${birthLabel}; d. ${deathLabel})`,
-                                start: birth,
-                                end: birth == death ? undefined : death,
+                                content: `${relation}${x.ShortName} (b. ${birth.label}; d. ${death.label})`,
+                                start: birth.start,
+                                // Same decade: show a marker, as there is no timespan to draw
+                                end: birth.start == death.start ? undefined : death.start,
                                 className: color,
                                 group: z,
                             });
                         }
-                    } else {
-                        /* Person is alive, DeathDate will be "0000-00-00" and we will
-                         * reformat this to be "today" on the timeline.
-                         * BirthDate needs to be checked.
-                         */
-                        var decade = parseInt(x.BirthDateDecade);
-                        if (!x.BirthDate && isNaN(decade)) {
-                            return;
-                        }
-                        var death = new Date().toISOString().split("T")[0];
-                        var birth = x.BirthDate || `${decade}-01-01`;
-                        var birthLabel = x.BirthDate ? birth.split("-")[0] : x.BirthDateDecade;
+                    } else if (birth) {
+                        // Person is alive, so the timespan runs until today.
                         list.push({
                             id: x.Name,
-                            content: `${relation}${x.ShortName} (b. ${birthLabel})`,
-                            start: birth,
-                            end: death,
+                            content: `${relation}${x.ShortName} (b. ${birth.label})`,
+                            start: birth.start,
+                            end: new Date().toISOString().split("T")[0],
                             className: color,
                             group: z,
                         });
                     }
                 }
+            }
+
+            if (list.length == 0) {
+                container.textContent = "There are no dates available to show on the timeline.";
+                container.style.width = null;
+                return;
             }
 
             // Setup the Timeline items from our list
