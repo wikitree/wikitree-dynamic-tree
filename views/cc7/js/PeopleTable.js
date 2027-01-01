@@ -676,6 +676,15 @@ class PeopleTable {
                 PeopleTable.showFamilySheet(event, $(this));
             });
 
+        // Hovering over a name shows the person popup (the one used by the Fan Chart and the Circles view).
+        // Clicking the name still opens the profile.
+        window.personPopup?.enableHoverPopup({
+            container: "#cc7Container",
+            selector: "td.connectionsName",
+            getPerson: (el) => window.people.get(+$(el).closest("tr").attr("data-id")),
+            showPopup: (person) => CirclesView.showPersonPopup(person),
+        });
+
         $("#cc7Container")
             .off("click", "img.timelineButton")
             .on("click", "img.timelineButton", function () {
@@ -1035,6 +1044,7 @@ class PeopleTable {
         $("#lanceTable").removeClass("active");
         aTable.addClass("active");
         aTable.floatingScroll();
+        PeopleTable.setupStickyHeader();
 
         // check the parameters to see which view should be shown
         $(document).ready(function () {
@@ -1138,6 +1148,61 @@ class PeopleTable {
                 }
             });
             return hasNaN;
+        }
+    }
+
+    static stickyHeaderFrame = null;
+
+    // Keep the table's header row visible while the page is scrolled.
+    // CSS "position: sticky" can't be used here because #view-container has overflow: auto
+    // (needed for the wide table), which stops the header from sticking to the page,
+    // and because the page itself has a sticky tabs bar at the top that would cover it.
+    static setupStickyHeader() {
+        $(window)
+            .off("scroll.cc7StickyHeader resize.cc7StickyHeader")
+            .on("scroll.cc7StickyHeader resize.cc7StickyHeader", function () {
+                if (PeopleTable.stickyHeaderFrame) return;
+                PeopleTable.stickyHeaderFrame = requestAnimationFrame(function () {
+                    PeopleTable.stickyHeaderFrame = null;
+                    PeopleTable.updateStickyHeader();
+                });
+            });
+        PeopleTable.updateStickyHeader();
+    }
+
+    // The bottom of any sticky/fixed bar at the top of the page (e.g. the WikiTree tabs bar)
+    static stickyHeaderTopOffset() {
+        let offset = 0;
+        $(".tabs--wrapper, .jump--wrapper").each(function () {
+            const position = getComputedStyle(this).position;
+            if ((position == "sticky" || position == "fixed") && this.offsetHeight > 0) {
+                offset = Math.max(offset, this.getBoundingClientRect().bottom);
+            }
+        });
+        return offset;
+    }
+
+    static updateStickyHeader() {
+        const table = document.getElementById("peopleTable");
+        const thead = table?.tHead;
+        if (!thead) return;
+
+        const currentShift = +thead.dataset.stickyShift || 0;
+        let shift = 0;
+        if (table.offsetParent) {
+            // The table is visible
+            const theadRect = thead.getBoundingClientRect();
+            const naturalTop = theadRect.top - currentShift;
+            const tableBottom = table.getBoundingClientRect().bottom;
+            shift = Math.max(0, PeopleTable.stickyHeaderTopOffset() - naturalTop);
+            // Don't let the header move past the end of the table
+            shift = Math.min(shift, Math.max(0, tableBottom - naturalTop - theadRect.height));
+            shift = Math.round(shift);
+        }
+        if (shift != currentShift) {
+            thead.style.transform = shift ? `translateY(${shift}px)` : "";
+            thead.dataset.stickyShift = shift;
+            thead.classList.toggle("stuck", shift > 0);
         }
     }
 
@@ -1669,6 +1734,7 @@ class PeopleTable {
             row.style.display = displayRow ? "" : "none";
         });
         $("#peopleTable").floatingScroll("update");
+        PeopleTable.updateStickyHeader();
 
         function shouldKeepRow(cellValue, filterValue, isNumericColumn, isDateColumn) {
             let cellText = cellValue;
