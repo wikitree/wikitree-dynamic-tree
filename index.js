@@ -61,6 +61,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         xlsx: { scripts: ["https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"] },
         fileSaver: { scripts: ["views/shared/FileSaver.min.js"] },
         dateFormat: { scripts: ["views/shared/date.format.js"] },
+        saveAsWebPage: { scripts: ["views/shared/SaveAsWebPage.js"] },
         select2: {
             scripts: ["https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.7/js/select2.min.js"],
             styles: ["https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.7/css/select2.min.css"],
@@ -114,7 +115,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         "ahnentafel": {
             title: "Ahnentafel Ancestor List",
             className: "AhnentafelView",
-            needs: ["xlsx", "fileSaver"],
+            needs: ["xlsx", "fileSaver", "saveAsWebPage"],
             scripts: ["views/ahnentafel/ahnentafel.js"],
             styles: ["views/ahnentafel/ahnentafel.css"],
         },
@@ -142,7 +143,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         "ancestorsCemeteries": {
             title: "Ancestors Cemeteries",
             className: "AncestorsCemeteriesView",
-            needs: ["dataTables"],
+            needs: ["dataTables", "saveAsWebPage"],
             modules: ["views/ancestorsCemeteries/ancestorsCemeteries.js"],
         },
         "calendar": {
@@ -201,7 +202,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         "descendants": {
             title: "Descendants",
             className: "DescendantsView",
-            needs: ["xlsx", "fileSaver"],
+            needs: ["xlsx", "fileSaver", "saveAsWebPage"],
             scripts: ["views/descendants/descendants.js"],
             styles: ["views/descendants/descendants.css"],
         },
@@ -220,7 +221,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         "familyGroupApp": {
             title: "Family Group App",
             className: "FamilyGroupAppView",
-            needs: ["dateFormat"],
+            needs: ["dateFormat", "saveAsWebPage"],
             modules: ["views/familyGroupApp/familyGroupApp.js"],
             styles: ["views/familyGroupApp/familyGroupApp.css"],
         },
@@ -266,6 +267,7 @@ window.addEventListener("DOMContentLoaded", (event) => {
         "genealogyReport": {
             title: "Genealogy Report",
             className: "GenealogyReportView",
+            needs: ["saveAsWebPage"],
             modules: ["views/genealogyReport/genealogyReport.js"],
             styles: ["views/genealogyReport/genealogyReport.css"],
         },

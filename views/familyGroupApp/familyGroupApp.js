@@ -83,7 +83,7 @@ window.FamilyGroupAppView = class FamilyGroupAppView extends View {
     close() {
         $("#view-container").removeClass("familyGroupApp");
         $("#fgaButtons button, #fgaPrintIcon").off();
-        $("#fgaButtons button, #fgaPrintIcon").remove();
+        $("#fgaButtons, #fgaPrintIcon").remove();
     }
 
     initializeLocalStates() {
@@ -752,6 +752,8 @@ window.FamilyGroupAppView = class FamilyGroupAppView extends View {
         just edit the text inside the tags.
             <br>Note: Any edits here are only for tweaking the page for printing. 
             This will not change any actual profiles.</li>
+        <li>'Save as web page' saves the page as you see it, as a single file which opens in any browser, with working links.
+        Use this on an iPhone or iPad, where saving as a PDF removes the links.</li>
         </ul>
         </div>
         `;
@@ -2140,12 +2142,68 @@ window.FamilyGroupAppView = class FamilyGroupAppView extends View {
             });
         }
 
+        // Add the save button if not already present
+        if ($("#fgaSaveButton").length === 0) {
+            $(
+                "<button class='small' id='fgaSaveButton' title='Save the page as a web page file, with working links'>Save as web page</button>"
+            ).appendTo("#fgaButtons");
+            $("#fgaSaveButton").click(() => this.saveAsWebPage());
+        }
+
         handleLinks.fixLinks();
         handleLinks.fixImageLinks();
         collapse.addCollapseButtons();
         collapse.addGlobalToggle();
         this.removeEmptyAnchors();
         handleLinks.openLinksInNewTab();
+    }
+
+    /**
+     * Saves the family group sheet as a web page file (see views/shared/SaveAsWebPage.js).
+     */
+    saveAsWebPage() {
+        if ($("#familySheetFormTable").length === 0) {
+            return; // Another family is loading.
+        }
+        this.closeInputs();
+        $("#explainer").remove();
+        this.addExplainer();
+
+        // The biographies open and close with a script, so leave out the closed ones, as when printing.
+        const copy = this.$container[0].cloneNode(true);
+        const copiedBioRows = copy.querySelectorAll(".bioRow");
+        this.$container.find(".bioRow").each((index, row) => {
+            const bio = row.querySelector(".theBio");
+            if (!bio || getComputedStyle(bio).display === "none") {
+                copiedBioRows[index].remove();
+            }
+        });
+
+        // The options (WikiTree IDs, color, etc.) are style elements in the page's head.
+        const optionStyles = [...document.querySelectorAll("head style")]
+            .map((style) => style.textContent)
+            .filter((text) => text.includes("#view-container.familyGroupApp"));
+
+        const title = $("title").text().replace(/\s+/g, " ").trim();
+        SaveAsWebPage.save({
+            element: copy,
+            title,
+            fileName: title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(),
+            stylesheet: "views/familyGroupApp/familyGroupApp.css",
+            remove: "#tree, #fgaOptions, #fgaInfo, #privateQ, .collapseButton, .sectionCollapseButton, .globalCollapseButton",
+            css: `${optionStyles.join("\n")}
+#view-container.familyGroupApp { padding: 1em 0; }
+#view-container.familyGroupApp #explainer { display: block; }
+@media (max-width: 830px) {
+    #view-container.familyGroupApp { min-width: 0; }
+    #view-container.familyGroupApp table,
+    #view-container.familyGroupApp #notesAndSources { width: 100% !important; max-width: 100% !important; }
+    #view-container.familyGroupApp tr > th:first-child { width: 6.8rem !important; min-width: 0 !important; white-space: normal; }
+    #view-container.familyGroupApp tr > :nth-child(2) { width: auto !important; min-width: 0 !important; }
+    #view-container.familyGroupApp caption span { white-space: normal; }
+}`,
+            button: document.getElementById("fgaSaveButton"),
+        });
     }
 
     removeEmptyAnchors() {

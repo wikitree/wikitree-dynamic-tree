@@ -108,7 +108,8 @@ window.GenealogyReportView = class GenealogyReportView extends View {
             description: `A printable report of direct-line ancestors, numbered with the
                 <a href="http://en.wikipedia.org/wiki/Ahnentafel" target="_Help">Ahnentafel</a> system. Each ancestor lists
                 their parents, spouses, siblings and children, followed by their biography and sources. Relatives
-                the report cannot show are counted but never named. Use your browser's Print command to save a PDF.`,
+                the report cannot show are counted but never named. Use your browser's Print command to save a PDF, or
+                "Save as web page" to keep the links working on an iPhone or iPad.`,
             docs: "",
         };
     }
@@ -136,6 +137,7 @@ window.GenealogyReportView = class GenealogyReportView extends View {
             if (button) this.switchParents(button.dataset.personId, button.dataset.mode);
         });
         this.container.querySelector(".gr-print").addEventListener("click", () => window.print());
+        this.container.querySelector(".gr-save").addEventListener("click", () => this.saveAsWebPage());
         // The browser suggests the page title as the PDF's file name, so use "Report <WikiTree ID> <YYYYMMDD>" while printing
         // (this also covers Ctrl/Cmd+P and the browser's own Print command).
         this.onBeforePrint = () => {
@@ -200,6 +202,7 @@ ${AI_CHECKBOXES.map(checkbox).join("")}
 <button type="submit" class="btn btn-primary gr-generate">Generate</button>
 <button type="button" class="btn gr-cancel" hidden>Cancel</button>
 <button type="button" class="btn gr-print" disabled>Print / Save as PDF</button>
+<button type="button" class="btn gr-save" disabled title="Save the report as a web page file, with working links">Save as web page</button>
 <span class="gr-estimate" aria-live="polite"></span>
 </div>
 </form>
@@ -248,7 +251,28 @@ ${aiPanelHtml()}
     setBusy(isBusy) {
         this.container.querySelector(".gr-generate").disabled = isBusy;
         this.container.querySelector(".gr-cancel").hidden = !isBusy;
-        if (isBusy) this.container.querySelector(".gr-print").disabled = true;
+        if (isBusy) this.setOutputButtonsDisabled(true);
+    }
+
+    setOutputButtonsDisabled(isDisabled) {
+        this.container.querySelector(".gr-print").disabled = isDisabled;
+        this.container.querySelector(".gr-save").disabled = isDisabled;
+    }
+
+    // One HTML file with the report's styles (its print styles too) and working links. See views/shared/SaveAsWebPage.js.
+    saveAsWebPage() {
+        const report = document.createElement("div");
+        report.className = "genealogyReportView"; // the styles are scoped to this class
+        report.innerHTML = this.reportEl.innerHTML;
+        const fileName = printTitle(this.currentModel.entries[0]?.person?.wtId || this.rootKey);
+        SaveAsWebPage.save({
+            element: report,
+            title: this.reportEl.querySelector("h1")?.textContent.replace(/\s+/g, " ").trim() || fileName,
+            fileName,
+            stylesheet: "views/genealogyReport/genealogyReport.css",
+            remove: ".gr-parent-toggle", // these buttons need the app
+            button: this.container.querySelector(".gr-save"),
+        });
     }
 
     cancel() {
@@ -302,7 +326,7 @@ ${aiPanelHtml()}
         this.rootNotice = this.rootNoticeFor(model);
         this.statusEl.textContent =
             this.rootNotice || `Done: ${model.stats.uniqueAncestors} ancestors in ${model.generations} generations.`;
-        this.container.querySelector(".gr-print").disabled = false;
+        this.setOutputButtonsDisabled(false);
         this.currentModel = model;
         return true;
     }
