@@ -1,0 +1,1810 @@
+/* 3D Family Network. Every rule but one is under .fn3d so nothing leaks into the rest of the page. */
+.fn3d {
+  position: relative;
+  padding: 0;
+  color: #333;
+  text-align: left;
+}
+/* The only rule outside .fn3d: the frame that all the Tree Apps share is taller than this view, and would show around it. */
+#view-container:has(> .fn3d) {
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  overflow: visible;
+}
+.fn3d [hidden] {
+  display: none !important;
+}
+/* Hidden, but still taking up its space, so that nothing moves when it comes and goes. */
+.fn3d .fn3d-off {
+  visibility: hidden;
+}
+.fn3d-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.fn3d-head h2 {
+  margin: 0;
+}
+.fn3d-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.fn3d-export {
+  position: relative;
+}
+.fn3d-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  width: 210px;
+  padding: 10px;
+  border: 1px solid #dedecb;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 20px #0003;
+}
+.fn3d-menu label {
+  display: block;
+  margin-bottom: 6px;
+}
+.fn3d .fn3d-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #25422d;
+  text-align: left;
+  cursor: pointer;
+}
+.fn3d .fn3d-menu button:hover {
+  background: #e1f0b4;
+}
+.fn3d-help {
+  display: none;
+  position: absolute;
+  top: 44px;
+  left: 12px;
+  z-index: 11000;
+  box-sizing: border-box;
+  width: 50em;
+  max-width: calc(100% - 24px);
+  padding: 0.3em 1em;
+  border: 3px solid forestgreen;
+  border-radius: 1em;
+  background: #fff;
+  box-shadow: 1em 1em 1em grey;
+  cursor: grab;
+}
+.fn3d-help:active {
+  cursor: grabbing;
+}
+.fn3d-help h2 {
+  margin: 8px 24px;
+  text-align: center;
+}
+.fn3d-help h3 {
+  margin: 8px 0 4px;
+  font-size: 1.1rem;
+}
+.fn3d .fn3d-help-close {
+  position: absolute;
+  top: 0.2em;
+  right: 0.6em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: red;
+  font-weight: bold;
+  cursor: pointer;
+}
+.fn3d form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.fn3d input {
+  width: 150px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #999;
+  border-radius: 4px;
+}
+/* The size of the buttons in One Name Trees. */
+.fn3d .btn {
+  min-width: auto;
+  padding: 0.5em;
+  font-size: 14px;
+  font-weight: normal;
+}
+/* The boxes: tabs, a row for the tab that is open, and what was found. */
+.fn3d .fn3d-search {
+  display: block;
+  margin: 8px 0 12px;
+  border: 1px solid #dedecb;
+  border-radius: 12px;
+  background: #fff;
+}
+.fn3d-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid #dedecb;
+}
+.fn3d .fn3d-modes button {
+  margin: 0 0 -1px;
+  padding: 9px 12px 7px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: #25422d;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.fn3d .fn3d-modes button:hover {
+  border-bottom-color: #dedecb;
+}
+.fn3d .fn3d-modes button[aria-selected="true"] {
+  border-bottom-color: #fcb815;
+  font-weight: 700;
+}
+.fn3d-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px 6px;
+}
+.fn3d-fields label {
+  margin: 0;
+}
+.fn3d-fields input[name="centuries"] {
+  width: 65px;
+}
+.fn3d-fields input[type="checkbox"] {
+  width: auto;
+  vertical-align: middle;
+}
+.fn3d-category {
+  position: relative;
+}
+.fn3d-fields input[name="category"] {
+  width: 260px;
+}
+.fn3d .fn3d-suggestions {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 420px;
+  max-width: 90vw;
+  max-height: 260px;
+  margin: 2px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 2px 8px #0003;
+  list-style: none;
+}
+.fn3d .fn3d-suggestions li {
+  margin: 0;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.fn3d-suggestions li:hover,
+.fn3d-suggestions li[aria-selected="true"] {
+  background: #e1f0da;
+}
+.fn3d-fields input[name="ids"] {
+  width: 220px;
+}
+.fn3d select {
+  padding: 4px 8px;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #fff;
+}
+.fn3d-search-buttons {
+  white-space: nowrap;
+}
+.fn3d-status-row {
+  min-height: 1.4em;
+  padding: 0 14px 8px;
+  color: #666;
+  font-size: 0.85rem;
+}
+.fn3d-exported {
+  margin-left: 12px;
+  color: #25422d;
+}
+.fn3d-loading {
+  padding: 24px;
+  text-align: center;
+}
+.fn3d-loading img {
+  mix-blend-mode: multiply; /* the picture has a white background */
+  max-width: 180px;
+}
+/* The list of groups, beside the graph. */
+.fn3d-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.fn3d-results {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 290px;
+  padding: 10px 6px 0 12px;
+  border-right: 1px solid #ffffff14;
+  background: #0a161266;
+  font-size: 0.85rem;
+}
+.fn3d-groups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 8px 0;
+}
+.fn3d-groups-head label {
+  margin: 0;
+  color: inherit;
+}
+.fn3d-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.fn3d-group {
+  display: flex;
+  align-items: baseline;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.fn3d-group small {
+  margin-left: auto;
+  padding-left: 8px;
+  color: #9dbfae;
+}
+.fn3d-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.fn3d .fn3d-group input {
+  flex: none;
+  align-self: center;
+  width: auto;
+  margin-right: 7px;
+}
+.fn3d-group .fn3d-dot {
+  flex: none;
+  align-self: center;
+}
+.fn3d .fn3d-group button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fn3d .fn3d-group button:hover {
+  text-decoration: underline;
+}
+.fn3d-group.fn3d-current {
+  background: #ffffff1f;
+}
+/* The list of people, beside the graph too. */
+.fn3d-people {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(460px, 45%);
+  border-right: 1px solid #ffffff14;
+  background: #0a161266;
+  font-size: 0.85rem;
+}
+.fn3d-people-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 12px;
+  color: #9dbfae;
+}
+.fn3d-people-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.fn3d .fn3d-people table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+.fn3d .fn3d-people :is(th, td) {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  text-align: left;
+  vertical-align: top;
+}
+.fn3d .fn3d-people th {
+  position: sticky;
+  top: 0;
+  background: #12251e;
+  white-space: nowrap;
+}
+.fn3d .fn3d-people :is(th, td):first-child {
+  padding-left: 12px;
+}
+.fn3d .fn3d-people td {
+  border-top: 1px solid #ffffff14;
+}
+.fn3d .fn3d-people tbody tr {
+  cursor: pointer;
+}
+.fn3d .fn3d-people tbody tr:hover td {
+  background: #ffffff14;
+}
+.fn3d .fn3d-people tr.fn3d-current td {
+  background: #fcb81540;
+}
+.fn3d .fn3d-people :is(th, td) button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.fn3d .fn3d-people th button {
+  color: #ffd45e;
+  font-weight: 600;
+}
+.fn3d-people :is(.fn3d-people-born, .fn3d-people-died, .fn3d-people-number) {
+  font-variant-numeric: tabular-nums;
+}
+.fn3d .fn3d-people .fn3d-people-place {
+  width: 38%;
+  max-width: 0; /* only so that the text is cut off */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9dbfae;
+}
+.fn3d .fn3d-people button:focus-visible {
+  outline: 2px solid #ffd45e;
+  outline-offset: 1px;
+}
+/* The graph: a dark clearing in the page. */
+.fn3d-chart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--fn3d-height, 78vh);
+  overflow: hidden;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 45%, #1d3b30 0%, #12251e 55%, #0a1612 100%);
+  box-shadow: 0 6px 24px #0a161240;
+  color: #e6ede4;
+}
+.fn3d-chart:fullscreen {
+  height: 100vh;
+  border-radius: 0;
+}
+.fn3d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #ffffff14;
+  background: #0a161266;
+}
+.fn3d .fn3d-toolbar input[type="search"] {
+  width: 145px;
+}
+.fn3d-picks,
+.fn3d-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fn3d-zoom {
+  margin-left: auto;
+}
+.fn3d .fn3d-chart input[type="search"],
+.fn3d .fn3d-chart input[type="text"],
+.fn3d .fn3d-chart select,
+.fn3d .fn3d-toolbar .btn,
+.fn3d .fn3d-results .btn,
+.fn3d .fn3d-key-btn,
+.fn3d .fn3d-connect .btn,
+.fn3d .fn3d-recorder .btn {
+  border: 1px solid #ffffff40;
+  background-color: #ffffff14;
+  color: #fff !important; /* the site's colours for buttons are !important */
+}
+.fn3d .fn3d-chart ::placeholder {
+  color: #ffffff99;
+}
+.fn3d .fn3d-chart option {
+  background: #12251e;
+}
+.fn3d .fn3d-toolbar .btn:hover,
+.fn3d .fn3d-results .btn:hover,
+.fn3d .fn3d-key-btn:hover,
+.fn3d .fn3d-connect .btn:hover,
+.fn3d .fn3d-recorder .btn:hover {
+  background-color: #ffffff33;
+}
+.fn3d .fn3d-toolbar .btn[aria-pressed="true"],
+.fn3d .fn3d-toolbar select.fn3d-on {
+  border-color: #fcb815;
+  background-color: #fcb81533;
+}
+.fn3d-toolbar .btn:disabled {
+  opacity: 0.4;
+}
+.fn3d-toolbar .fn3d-places,
+.fn3d-toolbar .fn3d-dna {
+  width: 138px;
+  font-size: 14px;
+}
+/* An on/off switch that looks like the buttons beside it. */
+.fn3d .fn3d-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid #ffffff40;
+  border-radius: 4px;
+  background-color: #ffffff14;
+  color: #fff;
+  font-family: "Roboto Mono", monospace; /* as the site's buttons */
+  font-size: 14px;
+  letter-spacing: 0.4px;
+  font-weight: normal;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.fn3d .fn3d-switch:hover {
+  background-color: #ffffff33;
+}
+.fn3d-switch:has(input:checked) {
+  border-color: #fcb815;
+  background-color: #fcb81533;
+}
+.fn3d-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.fn3d-switch-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: #ffffff40;
+  transition: background-color 0.15s;
+}
+.fn3d-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.fn3d-switch input:checked + .fn3d-switch-track {
+  background: #fcb815;
+}
+.fn3d-switch input:checked + .fn3d-switch-track::after {
+  transform: translateX(12px);
+}
+.fn3d-switch input:focus-visible + .fn3d-switch-track {
+  outline: 2px solid #fcb815;
+  outline-offset: 2px;
+}
+.fn3d-switch img,
+.fn3d-walls-key img {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  vertical-align: text-bottom;
+}
+/* What the colours mean, in the corner of the graph. The pointer goes through it. */
+.fn3d-legend {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: min(760px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 8px;
+  background: #0a1612cc;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+/* At the bottom left, so that it stays where it is when the key comes and goes. */
+.fn3d .fn3d-key-btn {
+  flex: none;
+  pointer-events: auto;
+}
+.fn3d-messages {
+  min-width: 0;
+}
+.fn3d-messages > div:not(.fn3d-key, :empty),
+.fn3d-key > div:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 2px 0;
+}
+/* What Find has to say: a long list of names scrolls, rather than covering the graph. */
+.fn3d .fn3d-messages > .fn3d-found:not(:empty) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: auto;
+}
+.fn3d-found-text {
+  min-width: 0;
+  max-height: 110px;
+  overflow-y: auto;
+  color-scheme: dark; /* for the scrollbar */
+}
+.fn3d .fn3d-found-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ffd45e;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.fn3d .fn3d-found-close {
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.fn3d-legend label {
+  margin: 0;
+  color: inherit;
+  pointer-events: auto;
+}
+.fn3d-legend i {
+  display: inline-block;
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.fn3d .fn3d-legend input {
+  width: auto;
+  vertical-align: middle;
+}
+.fn3d-cloud {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  filter: blur(2.5px);
+  vertical-align: text-bottom;
+}
+.fn3d-empty {
+  position: absolute;
+  top: 40%;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 20px;
+  text-align: center;
+}
+/* The key makes room for the box. */
+@media (min-width: 900px) {
+  .fn3d-stage:has(:is(.fn3d-connect, .fn3d-statistics):not([hidden])) .fn3d-legend {
+    left: 390px;
+    max-width: min(620px, calc(100% - 400px));
+  }
+}
+.fn3d-connect {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 370px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  padding: 12px 14px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0f1f19f2;
+  box-shadow: 0 8px 28px #0008;
+  font-size: 0.85rem;
+}
+.fn3d-connect h3 {
+  margin: 0 0 2px;
+  color: #fff;
+  font-size: 1rem;
+}
+.fn3d-connect h4 {
+  margin: 10px 0 4px;
+  color: #ffd45e;
+  font-size: 0.95rem;
+}
+.fn3d-connect p {
+  margin: 0 0 8px;
+}
+.fn3d-connect form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fn3d-connect form input {
+  box-sizing: border-box;
+  width: calc(50% - 3px);
+}
+.fn3d-connect form select {
+  flex: 1;
+  min-width: 0;
+}
+.fn3d .fn3d-people-close {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.fn3d .fn3d-connect-close,
+.fn3d .fn3d-recorder-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+/* The picture has a white background, which can't be seen through on the dark panel: so it's a white disc instead. */
+.fn3d-connect-loading {
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  height: 96px;
+  margin: 10px auto 0;
+  padding: 12px;
+  border: 2px solid #d9b45b;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: contain;
+}
+.fn3d-connect-loading[hidden] {
+  display: none;
+}
+.fn3d-connection {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.fn3d-connection .fn3d-connection-note {
+  min-height: 1.5em;
+  margin: 0 0 4px;
+  color: #9dbfae;
+}
+.fn3d .fn3d-connection table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+.fn3d .fn3d-connection td {
+  padding: 5px 8px 5px 0;
+  border: 0;
+  border-top: 1px solid #ffffff1f;
+  background: none;
+  text-align: left;
+  vertical-align: middle;
+}
+.fn3d .fn3d-connection .fn3d-arrow {
+  width: 1.2em;
+  color: #d9b45b;
+  font-weight: bold;
+  text-align: center;
+}
+.fn3d .fn3d-connection .fn3d-step {
+  color: #9dbfae;
+}
+.fn3d .fn3d-connection .fn3d-years {
+  padding-right: 4px;
+  color: #cfd9c8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fn3d .fn3d-connection td .fn3d-relative {
+  font-size: inherit;
+}
+.fn3d .fn3d-connection td .fn3d-relative:hover {
+  border-color: #d9b45b;
+}
+.fn3d-photo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 2px solid;
+  border-radius: 50%;
+  background: #12251e;
+  box-shadow: 0 2px 8px #0009;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.fn3d-photo.fn3d-dimmed {
+  opacity: 0.2;
+}
+.fn3d-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.fn3d-graph {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+.fn3d-graph:active {
+  cursor: grabbing;
+}
+.fn3d-graph canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fn3d-graph canvas:focus {
+  outline: none;
+}
+.fn3d-graph:has(canvas:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #ffd45e;
+  pointer-events: none;
+}
+/* A few words that go away by themselves. */
+.fn3d-toast {
+  position: absolute;
+  bottom: 40%;
+  left: 50%;
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: #0a1612e6;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.fn3d-toast:empty {
+  display: none;
+}
+/* The box for making a moving picture, over the card. */
+/* The recording, over the graph while it's being made. */
+.fn3d-filming {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fn3d .fn3d-recorder {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: block;
+  box-sizing: border-box;
+  width: 370px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0f1f19;
+  box-shadow: 0 8px 28px #0008;
+  font-size: 0.85rem;
+}
+.fn3d-recorder h3 {
+  margin: 0 0 6px;
+  color: #fff;
+  font-size: 1rem;
+}
+.fn3d .fn3d-recorder fieldset {
+  margin: 0 0 8px;
+  padding: 0 0 6px;
+  border: 0;
+  border-bottom: 1px solid #ffffff1f;
+}
+.fn3d .fn3d-recorder label {
+  display: block;
+  margin: 0 0 4px;
+  font: inherit;
+  color: inherit;
+}
+.fn3d .fn3d-recorder input {
+  width: auto;
+  vertical-align: middle;
+}
+.fn3d-recorder label:has(:disabled) {
+  opacity: 0.6;
+}
+.fn3d-recorder p {
+  margin: 0 0 8px;
+}
+.fn3d-recorder-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fn3d-recorder progress {
+  flex: 1;
+  accent-color: #fcb815;
+}
+.fn3d-recorder .fn3d-recorder-warning {
+  color: #ffd45e;
+}
+.fn3d-recorder .fn3d-recorder-status {
+  margin: 0;
+  color: #9dbfae;
+}
+.fn3d-recorder-time {
+  font-variant-numeric: tabular-nums;
+}
+.fn3d-recorder-time:empty {
+  display: none;
+}
+/* While people record what they do themselves, only the button to stop is left. */
+.fn3d .fn3d-recorder.fn3d-live {
+  width: 300px;
+  padding: 8px 38px 8px 10px;
+  border-color: #e5484d;
+}
+.fn3d-recorder.fn3d-live > :not(.fn3d-recorder-buttons, .fn3d-recorder-close) {
+  display: none;
+}
+.fn3d-recorder.fn3d-live .fn3d-recorder-buttons {
+  margin: 0;
+}
+.fn3d-live progress {
+  min-width: 0;
+}
+@media (min-width: 601px) {
+  .fn3d-recorder.fn3d-live ~ .fn3d-card {
+    top: 70px;
+    max-height: calc(100% - 84px);
+  }
+}
+/* Only a phone has these two. */
+.fn3d .fn3d-options-btn,
+.fn3d .fn3d-card-more-btn {
+  display: none;
+}
+.fn3d-no-3d :is(.fn3d-find, .fn3d-zoom, .fn3d-legend, .fn3d-options-btn, .fn3d-picks > :not(.fn3d-people-btn)) {
+  display: none !important;
+}
+.fn3d-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fn3d .fn3d-label,
+.fn3d-year {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: 11px/1.2 Roboto, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.fn3d .fn3d-label {
+  color: #f1f5ee;
+  text-shadow: 0 0 4px #0a1612, 0 0 4px #0a1612, 0 1px 2px #0a1612;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.fn3d-label b,
+.fn3d-label i {
+  color: #ffd45e;
+  font-style: normal;
+}
+.fn3d .fn3d-label:hover :is(b, i),
+.fn3d
+  .fn3d-label:is(.fn3d-hovered, .fn3d-selected, .fn3d-spotlit, .fn3d-hit, .fn3d-hit-other, .fn3d-hit-words)
+  :is(b, i) {
+  color: inherit;
+}
+.fn3d .fn3d-label.fn3d-start {
+  box-shadow: 0 0 0 1px #fcb815;
+}
+.fn3d .fn3d-label.fn3d-dimmed {
+  opacity: 0.3;
+}
+.fn3d .fn3d-label:hover,
+.fn3d .fn3d-label.fn3d-hovered,
+.fn3d .fn3d-label.fn3d-selected {
+  z-index: 1;
+  opacity: 1;
+  background: #f1f5ee;
+  color: #12251e;
+  text-shadow: none;
+}
+.fn3d .fn3d-label.fn3d-selected {
+  background: #fcb815;
+  font-weight: 600;
+}
+.fn3d-year {
+  color: #9dbfae;
+  font-variant-numeric: tabular-nums;
+}
+.fn3d .fn3d-label.fn3d-hit,
+.fn3d .fn3d-label.fn3d-hit-other,
+.fn3d .fn3d-label.fn3d-hit-words {
+  z-index: 1;
+  color: #12251e;
+  text-shadow: none;
+}
+.fn3d .fn3d-label.fn3d-hit {
+  background: #ffe34d;
+}
+.fn3d .fn3d-label.fn3d-hit-other {
+  background: #fbf3b4;
+}
+.fn3d .fn3d-label.fn3d-hit-words {
+  background: #7df3f3;
+}
+/* The card of the person chosen. The colours are those of the WikiTree style guide. */
+.fn3d-card:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.fn3d-card {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 350px;
+  max-width: calc(100% - 28px);
+  max-height: calc(100% - 28px);
+  overflow: hidden;
+  border-top: 4px solid #fcb815;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 34px #000a;
+  color: #393a3c;
+  font: 0.9rem/1.4 Roboto, sans-serif;
+  text-align: left;
+}
+.fn3d-card a {
+  color: #008000;
+}
+.fn3d-card a:visited {
+  color: #800080;
+}
+.fn3d-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 40px 14px 16px;
+}
+.fn3d-card-head .person--avatar {
+  flex: none;
+  margin: 0;
+  background-color: #fff;
+}
+.fn3d-card h3 {
+  margin: 0;
+  color: #25422d;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.fn3d-card-nickname {
+  font-style: italic;
+}
+.fn3d-card-years,
+.fn3d-date {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.8rem;
+}
+.fn3d-card .fn3d-status {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: #ffee99;
+  color: #25422d;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+.fn3d-card .fn3d-status-40 {
+  background: #dedecb;
+}
+.fn3d-card .fn3d-status-60 {
+  background: #fcb815;
+}
+.fn3d .fn3d-card-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: #666;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.fn3d .fn3d-card-close:hover {
+  color: #25422d;
+}
+.fn3d-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 12px 16px 14px;
+}
+.fn3d-card dl {
+  display: grid;
+  grid-template-columns: 4.4rem 1fr;
+  gap: 8px 10px;
+  margin: 0 0 8px;
+}
+.fn3d-card dt {
+  color: #666;
+  font-weight: normal;
+}
+.fn3d-card dd {
+  margin: 0;
+}
+.fn3d-relatives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fn3d .fn3d-relative {
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid #0000001f;
+  border-radius: 12px;
+  color: #25422d;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.fn3d .fn3d-relative:hover {
+  border-color: #25422d;
+}
+.fn3d-relative .fn3d-date {
+  white-space: nowrap;
+  color: #666;
+  font-size: 0.72rem;
+}
+.fn3d-note {
+  margin: 2px 0 0 8px;
+  color: #666;
+  font-size: 0.8rem;
+}
+.fn3d-card h4 {
+  margin: 10px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid #dedecb;
+  color: #25422d;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.fn3d-card p {
+  margin: 0 0 6px;
+}
+.fn3d-card-loading {
+  color: #666;
+}
+.fn3d-bio-text.fn3d-short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.fn3d-bio-heading,
+.fn3d-statement {
+  font-weight: 700;
+}
+.fn3d-bio-buttons {
+  display: flex;
+  gap: 8px;
+}
+.fn3d-sources {
+  margin: 8px 0 0;
+  padding: 0 0 0 1.8em;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.fn3d-sources li {
+  margin-bottom: 6px;
+}
+.fn3d-card-stickers {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.fn3d-sticker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #dedecb;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.fn3d-sticker img {
+  display: block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.fn3d-card-categories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.fn3d-card .fn3d-card-categories a {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #f0f0eb;
+  color: #25422d;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+.fn3d-card .fn3d-card-categories a:hover {
+  background: #e1f0b4;
+}
+.fn3d-card-relationship {
+  color: #25422d;
+  font-size: 0.85rem;
+}
+.fn3d-test {
+  margin-bottom: 8px;
+}
+.fn3d .fn3d-test .btn {
+  padding-left: 0;
+}
+.fn3d-tests h5 {
+  margin: 8px 0 4px;
+  color: #25422d;
+  font-size: 0.85rem;
+}
+.fn3d-kits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 0.9em;
+  user-select: text;
+}
+.fn3d-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid #dedecb;
+}
+/* The statistics, in the same corner as the box for connecting two people. */
+.fn3d-statistics {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 370px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  padding: 12px 14px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0f1f19f2;
+  box-shadow: 0 8px 28px #0008;
+  font-size: 0.85rem;
+}
+.fn3d-statistics h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 1rem;
+}
+.fn3d-statistics h4 {
+  margin: 12px 0 5px;
+  color: #ffd45e;
+  font-size: 0.9rem;
+}
+.fn3d .fn3d-statistics-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #e6ede4;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.fn3d .fn3d-statistics .btn,
+.fn3d .fn3d-player .btn {
+  border: 1px solid #ffffff40;
+  background-color: #ffffff14;
+  color: #fff !important;
+}
+.fn3d .fn3d-statistics .btn:focus,
+.fn3d .fn3d-player .btn:focus {
+  background-color: #ffffff14;
+  box-shadow: none;
+}
+.fn3d .fn3d-statistics .btn:focus-visible,
+.fn3d .fn3d-player .btn:focus-visible {
+  outline: 2px solid #ffd45e;
+}
+.fn3d .fn3d-statistics .btn:hover,
+.fn3d .fn3d-player .btn:hover {
+  background-color: #ffffff33;
+}
+.fn3d .fn3d-statistics .fn3d-play-history,
+.fn3d .fn3d-statistics .fn3d-play-moves,
+.fn3d .fn3d-statistics .btn[aria-pressed="true"] {
+  border-color: #fcb815;
+  background-color: #fcb81533;
+}
+.fn3d .fn3d-statistics .fn3d-play-history:hover,
+.fn3d .fn3d-statistics .fn3d-play-moves:hover {
+  background-color: #fcb81566;
+}
+.fn3d-play-text {
+  margin: 6px 0 0;
+}
+.fn3d-births-head {
+  display: flex;
+  justify-content: space-between;
+  color: #9dbfae;
+  font-size: 0.75rem;
+}
+.fn3d-births-head i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 4px;
+  border-radius: 2px;
+}
+.fn3d-female {
+  background: #ff9ec0;
+}
+.fn3d-male {
+  background: #8fb8ff;
+}
+.fn3d-births {
+  display: block;
+  width: 100%;
+  height: 58px;
+  margin: 3px 0 6px;
+  border-bottom: 1px solid #ffffff40;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.fn3d .fn3d-period {
+  display: flex;
+  flex-wrap: nowrap;
+}
+.fn3d .fn3d-period label {
+  margin: 0;
+  font-size: 0.85rem;
+  color: inherit;
+  white-space: nowrap;
+}
+.fn3d .fn3d-chart .fn3d-period input {
+  width: 58px;
+  padding: 4px 8px;
+  appearance: textfield;
+  font-size: 0.85rem;
+  border-color: #ffffff40;
+  background: #ffffff14;
+  color: #fff;
+}
+.fn3d-period input::-webkit-inner-spin-button {
+  display: none;
+}
+.fn3d .fn3d-period .btn {
+  margin-left: auto;
+  padding: 4px 8px;
+}
+.fn3d-topics {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 4px;
+}
+.fn3d .fn3d-topics button {
+  margin: 0;
+  padding: 5px 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #ffffff0f;
+  color: #e6ede4;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.fn3d .fn3d-topics button:hover {
+  background: #ffffff26;
+}
+.fn3d .fn3d-topics button[aria-selected="true"] {
+  border-color: #fcb815;
+  background: #fcb81533;
+  color: #fff;
+}
+.fn3d-numbers {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+.fn3d-numbers > :first-child {
+  margin-top: 0;
+}
+.fn3d-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.fn3d .fn3d-tile {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #ffffff0f;
+  color: #e6ede4;
+  font: inherit;
+  letter-spacing: 0;
+  line-height: 1.25;
+  text-align: left;
+  text-transform: none;
+}
+.fn3d-tile b {
+  margin-right: 5px;
+  color: #fff;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.fn3d-tile small {
+  display: block;
+  color: #9dbfae;
+  font-size: 0.75rem;
+}
+.fn3d .fn3d-numbers button:not(:disabled, .btn) {
+  cursor: pointer;
+}
+.fn3d .fn3d-numbers button:not(:disabled, .btn):hover {
+  background: #ffffff26;
+}
+.fn3d .fn3d-numbers button[aria-pressed="true"]:not(.btn) {
+  border-color: #fcb815;
+  background: #fcb81533;
+}
+.fn3d-records {
+  display: grid;
+  gap: 2px;
+}
+.fn3d .fn3d-record {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 10px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: #e6ede4;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.fn3d-record span {
+  grid-column: 1 / -1;
+  color: #9dbfae;
+  font-size: 0.75rem;
+}
+.fn3d-record b {
+  color: #fff;
+  font-weight: 500;
+}
+.fn3d-record em {
+  color: #ffd45e;
+  font-style: normal;
+}
+.fn3d-bars {
+  display: grid;
+  gap: 1px;
+}
+.fn3d .fn3d-bar {
+  display: grid;
+  grid-template-columns: 112px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: #e6ede4;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.fn3d-bar span:first-child {
+  overflow-wrap: anywhere;
+}
+.fn3d-bar b {
+  min-width: 2.4em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+}
+.fn3d-bar-track i {
+  display: block;
+  min-width: 2px;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  animation: fn3d-grow 0.7s ease-out;
+}
+@keyframes fn3d-grow {
+  from {
+    width: 0;
+  }
+}
+.fn3d-choice {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.fn3d-tiles + .fn3d-bars {
+  margin-top: 10px;
+}
+.fn3d-small {
+  margin: 10px 0 0;
+  color: #9dbfae;
+  font-size: 0.75rem;
+}
+/* What stands over the towers of a shape, and along its edges. */
+.fn3d-heading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #f1f5ee;
+  font: 13px/1.2 Roboto, sans-serif;
+  text-align: center;
+  text-shadow: 0 0 5px #0a1612, 0 0 5px #0a1612, 0 1px 2px #0a1612;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fn3d-heading b {
+  display: block;
+  font-weight: 600;
+}
+.fn3d-heading small {
+  color: #f1f5ee;
+  font-size: 12px;
+}
+.fn3d-heading i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+.fn3d-heading.fn3d-gold {
+  color: #ffd45e;
+}
+/* The history: a big year over the graph, and a slider under it. */
+.fn3d-player-top {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 0 14px #0a1612, 0 0 6px #0a1612;
+  pointer-events: none;
+}
+.fn3d-player-year {
+  color: #ffd45e;
+  font: 300 clamp(44px, 8vh, 76px) / 1 Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.fn3d-player-counts {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+.fn3d-player-event {
+  min-height: 2em;
+  margin-top: 8px;
+}
+.fn3d-player-event span {
+  display: inline-block;
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: #0a1612cc;
+  animation: fn3d-appear 0.4s ease-out;
+}
+.fn3d-player-event b {
+  color: #ffd45e;
+}
+@keyframes fn3d-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.fn3d-player-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0f1f19f2;
+}
+.fn3d .fn3d-player-play,
+.fn3d .fn3d-player-speed {
+  width: 42px;
+  text-align: center;
+}
+.fn3d-player-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+}
+.fn3d-player-track svg {
+  position: absolute;
+  /* Half as wide as the knob of the slider, so that the two agree. */
+  left: 8px;
+  width: calc(100% - 16px);
+  height: 100%;
+}
+.fn3d .fn3d-player-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: ew-resize;
+}
+.fn3d-player-track input::-webkit-slider-thumb {
+  width: 16px;
+  height: 40px;
+  border: 0;
+  background: linear-gradient(#ffd45e, #ffd45e) center / 3px 100% no-repeat;
+  appearance: none;
+}
+.fn3d-player-track input::-moz-range-thumb {
+  width: 16px;
+  height: 40px;
+  border: 0;
+  background: linear-gradient(#ffd45e, #ffd45e) center / 3px 100% no-repeat;
+}
+.fn3d .fn3d-label.fn3d-spotlit {
+  z-index: 1;
+  background: #ffd45e;
+  color: #12251e;
+  text-shadow: none;
+}
+/* The links that it explains aren't there on the map. */
+.fn3d-stage:has(.fn3d-on-map:not([hidden])) .fn3d-legend {
+  display: none;
+}
+/* The key is out of the way of the player. */
+.fn3d-stage:has(.fn3d-player:not([hidden])) .fn3d-legend {
+  bottom: 78px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fn3d-bar-track i,
+  .fn3d-player-event span {
+    animation: none;
+  }
+}
+/* On a phone, the card leaves the top of the graph in view. */
+@media (max-width: 600px) {
+  .fn3d-main {
+    flex-direction: column;
+  }
+  .fn3d-results {
+    width: 100%;
+    max-height: 30%;
+  }
+  .fn3d-card {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    width: calc(100% - 16px);
+    max-width: none;
+    max-height: 62%;
+  }
+  /* Small at first. */
+  .fn3d-card:not(.fn3d-card-open) :is(.fn3d-card-body, .fn3d-card-actions) {
+    display: none;
+  }
+  .fn3d-card-head {
+    padding: 8px 40px 6px 12px;
+  }
+  .fn3d .fn3d-card-more-btn {
+    display: block;
+    flex: none;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    border-top: 1px solid #dedecb;
+    background: #f7f7f2;
+    color: #25422d;
+    font: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+  }
+  .fn3d-toolbar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .fn3d .fn3d-options-btn {
+    display: block;
+    margin-left: auto;
+  }
+  .fn3d-picks {
+    order: 1;
+    width: 100%;
+  }
+  .fn3d-chart:not(.fn3d-no-3d) .fn3d-picks:not(.fn3d-open) {
+    display: none;
+  }
+  .fn3d-zoom {
+    width: 100%;
+    margin: 0;
+  }
+  /* Over the graph: there isn't room beside it. */
+  .fn3d-people {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    width: auto;
+    background: #0f1f19;
+  }
+  .fn3d-main {
+    position: relative;
+  }
+  .fn3d-statistics {
+    width: auto;
+    right: 10px;
+    max-height: 55%;
+    overflow-y: auto;
+  }
+  /* All of it scrolls, with the births after the numbers, as there's little room. */
+  .fn3d-statistics > * {
+    flex: none;
+  }
+  .fn3d-births-box {
+    order: 1;
+  }
+  .fn3d .fn3d-statistics-close {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    align-self: flex-end;
+    width: 32px;
+    height: 32px;
+    margin: -8px -8px -32px 0;
+    border-radius: 50%;
+    background: #0f1f19;
+    line-height: 1;
+  }
+  .fn3d-connect {
+    width: auto;
+    right: 10px;
+    max-height: 55%;
+  }
+}

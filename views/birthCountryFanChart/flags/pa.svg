@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="flag-icons-pa" viewBox="0 0 640 480">
+  <path fill="#fff" d="M0 0h640v480H0z"/>
+  <path fill="#da121a" d="M320 0h320v240H320z"/>
+  <path fill="#072357" d="M0 240h320v240H0zM160 60l39 120-102-74.2h126L121 180z"/>
+  <path fill="#da121a" d="m480 300 39 120-102-74.2h126L441 420z"/>
+</svg>

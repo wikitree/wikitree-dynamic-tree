@@ -1,0 +1,620 @@
+/* Allied Families. Every rule is under .allied-families so nothing leaks into the rest of the page. */
+.allied-families {
+  --af-bg: #ffffff;
+  --af-ink: #15171c;
+  --af-mute: #5b6270;
+  --af-line: #e3e6ec;
+  --af-panel: #f4f6f9;
+  --af-accent: #1b5e3c;
+  color: var(--af-ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  text-align: left;
+  padding: 0 10px 30px;
+}
+.allied-families * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.allied-families .af-intro {
+  margin: 4px 0 0;
+  color: var(--af-mute);
+  max-width: 80ch;
+}
+.allied-families .af-setup {
+  background: var(--af-panel);
+  border: 1px solid var(--af-line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.allied-families .af-fams {
+  display: grid;
+  gap: 8px;
+}
+.allied-families .af-fam {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 10em) minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+}
+.allied-families .af-sw {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.allied-families input,
+.allied-families select,
+.allied-families textarea,
+.allied-families button {
+  font: inherit;
+  font-size: 15px;
+  color: var(--af-ink);
+  margin: 0;
+}
+.allied-families input,
+.allied-families select,
+.allied-families textarea {
+  background: var(--af-bg);
+  border: 1px solid var(--af-line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  min-height: 38px;
+  width: 100%;
+}
+.allied-families textarea {
+  min-height: 110px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.allied-families button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #c9ced8;
+  background: var(--af-bg);
+  cursor: pointer;
+  text-transform: none;
+  box-shadow: none;
+}
+.allied-families button:hover {
+  background: var(--af-panel);
+}
+.allied-families button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.allied-families button.af-primary {
+  background: var(--af-accent);
+  border-color: var(--af-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.allied-families button.af-x {
+  padding: 0;
+  width: 36px;
+  font-size: 20px;
+  line-height: 1;
+}
+.allied-families :focus-visible {
+  outline: 3px solid var(--af-accent);
+  outline-offset: 2px;
+}
+.allied-families .af-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-top: 10px;
+}
+.allied-families .af-row label {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--af-mute);
+  margin: 0;
+}
+.allied-families .af-row label input,
+.allied-families .af-row label select {
+  width: 7em;
+}
+.allied-families .af-status {
+  font-size: 14px;
+  color: var(--af-mute);
+  margin: 8px 0;
+  min-height: 1.5em;
+}
+.allied-families .af-status.af-err {
+  color: #b3261e;
+}
+.allied-families .af-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .allied-families .af-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.allied-families .af-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.allied-families .af-toolbar label {
+  font-size: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--af-mute);
+  margin: 0;
+}
+.allied-families .af-toolbar input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+}
+.allied-families .af-toolbar input[type="search"] {
+  width: 14em;
+}
+.allied-families .af-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+.allied-families .af-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.allied-families .af-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.allied-families .af-chartwrap {
+  overflow: hidden;
+  border: 1px solid var(--af-line);
+  border-radius: 10px;
+  height: min(72vh, 900px);
+  background: var(--af-bg);
+  position: relative;
+}
+.allied-families .af-chartwrap > .af-chart {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.allied-families .af-chartwrap > .af-chart:active {
+  cursor: grabbing;
+}
+.allied-families .af-chart {
+  display: block;
+  max-width: none;
+}
+.allied-families .af-axisbg {
+  fill: var(--af-bg);
+  fill-opacity: 0.92;
+}
+.allied-families .af-chart text {
+  font-size: 11px;
+  fill: var(--af-ink);
+  pointer-events: none;
+}
+.allied-families .af-chart .af-lab text {
+  paint-order: stroke;
+  stroke: var(--af-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.allied-families .af-chart .af-axis text {
+  fill: var(--af-mute);
+}
+.allied-families .af-chart .af-bandname {
+  font-size: 13px;
+  font-weight: 700;
+}
+.allied-families .af-chart .af-p,
+.allied-families .af-chart .af-m {
+  cursor: pointer;
+}
+.allied-families .af-chart .af-p:hover rect.af-bar {
+  stroke: var(--af-ink);
+  stroke-width: 1.2;
+}
+.allied-families .af-chart .af-dim {
+  opacity: 0.13;
+}
+.allied-families .af-chart .af-lab.af-dim {
+  opacity: 0.08;
+}
+.allied-families .af-chart .af-sel rect.af-bar {
+  stroke: var(--af-ink);
+  stroke-width: 2;
+}
+.allied-families .af-side {
+  background: var(--af-panel);
+  border: 1px solid var(--af-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  max-height: min(72vh, 900px);
+  overflow: auto;
+}
+.allied-families .af-side h3 {
+  font-size: 17px;
+  margin: 4px 0 6px;
+}
+.allied-families .af-side h4 {
+  font-size: 14px;
+  margin: 14px 0 4px;
+  color: var(--af-mute);
+  font-weight: 600;
+}
+.allied-families .af-side ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.allied-families .af-side li {
+  padding: 7px 6px;
+  margin: 0;
+  border-bottom: 1px solid var(--af-line);
+  font-size: 14px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.allied-families .af-side li.af-none {
+  cursor: default;
+}
+.allied-families .af-side li:hover {
+  background: var(--af-bg);
+}
+.allied-families .af-side li b {
+  font-variant-numeric: tabular-nums;
+}
+.allied-families .af-chips {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.allied-families .af-chips i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.allied-families .af-small {
+  font-size: 13px;
+  color: var(--af-mute);
+}
+.allied-families .af-info {
+  font-size: 14px;
+}
+.allied-families .af-info a {
+  color: var(--af-accent);
+}
+.allied-families .af-tip {
+  position: fixed;
+  pointer-events: auto;
+  background: var(--af-ink);
+  color: var(--af-bg);
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 7px 9px;
+  border-radius: 7px;
+  max-width: 300px;
+  max-height: 260px;
+  overflow: auto;
+  z-index: 1000;
+  display: none;
+}
+.allied-families .af-tip a {
+  color: #b7f4d0;
+  pointer-events: auto;
+}
+.allied-families .af-tip ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+/* Mode switch */
+.allied-families .af-modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  border: 1px solid #c9ced8;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.allied-families .af-modes button {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid #c9ced8;
+}
+.allied-families .af-modes button:last-child {
+  border-right: 0;
+}
+.allied-families .af-modes button[aria-pressed="true"] {
+  background: var(--af-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.allied-families:not([data-mode="timeline"]) .af-toolbar,
+.allied-families:not([data-mode="timeline"]) .af-timelinehelp {
+  display: none;
+}
+.allied-families .af-alt[hidden],
+.allied-families .af-chartwrap[hidden],
+.allied-families .af-suggest[hidden] {
+  display: none;
+}
+.allied-families .af-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+
+/* Matrix */
+.allied-families .af-matrix {
+  overflow-x: auto;
+}
+.allied-families .af-matrix table {
+  border-collapse: separate;
+  border-spacing: 3px;
+  margin: 4px 0 8px;
+}
+.allied-families .af-matrix th {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px 8px;
+  white-space: nowrap;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+.allied-families .af-matrix thead th {
+  text-align: center;
+}
+.allied-families .af-matrix td {
+  min-width: 86px;
+  height: 58px;
+  text-align: center;
+  vertical-align: middle;
+  border: 1px solid var(--af-line);
+  border-radius: 8px;
+  padding: 4px;
+  color: var(--af-mute);
+}
+.allied-families .af-matrix td b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.1;
+  color: inherit;
+}
+.allied-families .af-matrix td:not(.af-empty) {
+  color: var(--af-ink);
+  cursor: pointer;
+}
+.allied-families .af-matrix td span {
+  font-size: 12px;
+}
+.allied-families .af-matrix td.af-diag {
+  border-style: dashed;
+}
+.allied-families .af-matrix td.af-on {
+  outline: 3px solid var(--af-ink);
+  outline-offset: 1px;
+}
+
+
+/* Connections */
+.allied-families .af-scroll {
+  overflow: hidden;
+  border: 1px solid var(--af-line);
+  border-radius: 10px;
+  height: min(72vh, 900px);
+  background: var(--af-bg);
+}
+.allied-families .af-scroll.af-scrollable {
+  overflow: auto;
+}
+.allied-families .af-scroll > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.allied-families .af-scroll.af-scrollable > svg {
+  width: auto;
+  height: auto;
+}
+.allied-families .af-scroll > svg:active {
+  cursor: grabbing;
+}
+.allied-families .af-laying {
+  padding: 12px;
+}
+.allied-families .af-connnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+}
+.allied-families .af-zoombtns {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.allied-families .af-conn .af-cname {
+  font-size: 12px;
+  font-weight: 600;
+}
+.allied-families .af-conn .af-cyears,
+.allied-families .af-conn .af-myear {
+  font-size: 11px;
+  fill: var(--af-mute);
+}
+.allied-families .af-conn .af-myear {
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+
+/* Report */
+.allied-families .af-report {
+  background: var(--af-bg);
+  border: 1px solid var(--af-line);
+  border-radius: 10px;
+  padding: 6px 16px 14px;
+  max-width: 900px;
+}
+.allied-families .af-reportbar {
+  margin: 6px 0 4px;
+  align-items: center;
+}
+.allied-families .af-report h3 {
+  font-size: 17px;
+  margin: 18px 0 6px;
+}
+.allied-families .af-report p,
+.allied-families .af-report li {
+  font-size: 14px;
+  margin: 4px 0;
+}
+.allied-families .af-report ul {
+  margin: 2px 0 8px;
+  padding-left: 22px;
+}
+.allied-families .af-report a {
+  color: var(--af-accent);
+}
+.allied-families .af-join {
+  border-top: 1px solid var(--af-line);
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+/* Discover */
+.allied-families .af-suggest {
+  margin-top: 10px;
+  background: var(--af-bg);
+  border: 1px solid var(--af-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.allied-families .af-suggesthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.allied-families .af-suggest ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.allied-families .af-suggest li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--af-line);
+  font-size: 14px;
+}
+.allied-families .af-side .af-info ol {
+  margin-top: 4px;
+}
+
+/* Streams */
+.allied-families .af-streams svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+}
+.allied-families .af-stream {
+  transition: stroke-opacity 0.15s;
+}
+.allied-families .af-stream.af-faded {
+  stroke-opacity: 0.06;
+}
+.allied-families .af-snode {
+  cursor: default;
+}
+.allied-families .af-snodelabel {
+  font-size: 12px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.allied-families .af-colhead {
+  font-size: 12px;
+  fill: var(--af-mute);
+}
+
+/* Suggestions while typing */
+.allied-families .af-setup {
+  position: relative;
+}
+.allied-families .af-achint {
+  margin: 6px 0 0;
+}
+.allied-families .af-ac {
+  position: absolute;
+  z-index: 20;
+  max-width: min(40em, calc(100% - 24px));
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--af-bg);
+  border: 1px solid var(--af-line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  font-size: 14px;
+}
+.allied-families .af-ac li {
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.allied-families .af-ac li[aria-selected="true"],
+.allied-families .af-ac li[role="option"]:hover {
+  background: var(--af-panel);
+}
+.allied-families .af-ac .af-achead {
+  cursor: default;
+  font-weight: 600;
+  color: var(--af-mute);
+}
+.allied-families .af-acname {
+  font-weight: 600;
+}
+.allied-families .af-acyears,
+.allied-families .af-acid,
+.allied-families .af-actag {
+  color: var(--af-mute);
+}
+.allied-families .af-actag {
+  font-size: 12px;
+  margin-left: 4px;
+}
