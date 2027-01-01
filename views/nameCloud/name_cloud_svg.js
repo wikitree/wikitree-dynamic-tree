@@ -20,7 +20,7 @@ import {
     crownColors,
     frameOf,
 } from "./name_cloud_core.js";
-import { TREE_FONT, trunkSpan } from "./name_cloud_draw.js";
+import { showText, treeFontFamily, treeFontWeight, trunkSpan } from "./name_cloud_draw.js";
 import {
     BUTTON_FACTOR,
     IDENTITY,
@@ -255,6 +255,26 @@ function addOutlinedTree(defs, viewport, tree) {
     });
 }
 
+/** A dashed band showing where the profile's header will cover the banner (in the preview only: it is not in saved pictures). */
+function addClearGuide(viewport, shape) {
+    const band = svgElement("rect", {
+        "class": "ncloud-clear-guide",
+        "x": round(shape.clear.left),
+        "y": round(shape.clear.top),
+        "width": round(shape.clear.right - shape.clear.left),
+        "height": round(shape.clear.bottom - shape.clear.top),
+        "fill": "rgba(0, 0, 0, 0.04)",
+        "stroke": "#7a7a70",
+        "stroke-width": 1,
+        "stroke-dasharray": "4 3",
+        "pointer-events": "none",
+    });
+    const title = svgElement("title", {});
+    title.textContent = "Left clear for the profile's header";
+    band.appendChild(title);
+    viewport.appendChild(band);
+}
+
 /** The banner's colour behind the words, over its whole frame. */
 function addBannerBackground(viewport, shape) {
     viewport.appendChild(
@@ -296,7 +316,7 @@ export function renderTreeSvg(svg, items, tree = buildTree(1)) {
     const frameBox = frameOf(tree);
     svg.setAttribute("viewBox", `0 0 ${frameBox.w} ${frameBox.h}`);
     svg.setAttribute("xmlns", NS);
-    svg.setAttribute("font-family", TREE_FONT);
+    svg.setAttribute("font-family", treeFontFamily());
     svg.setAttribute("role", "group");
     svg.setAttribute("aria-label", "A word cloud of names");
 
@@ -312,8 +332,10 @@ export function renderTreeSvg(svg, items, tree = buildTree(1)) {
 
     // What goes behind the words: the picture the member chose, or an oak, shaded or flat.
     const look = tree.look || "shaded";
-    if (tree.kind === "banner") addBannerBackground(viewport, tree);
-    else if (tree.kind === "image") addBackdrop(viewport, tree);
+    if (tree.kind === "banner") {
+        addBannerBackground(viewport, tree);
+        if (tree.clear) addClearGuide(viewport, tree);
+    } else if (tree.kind === "image") addBackdrop(viewport, tree);
     else if (look === "flat") addFlatTree(viewport, tree);
     else if (look === "outlined") addOutlinedTree(defs, viewport, tree);
     else addShadedTree(defs, viewport, tree);
@@ -347,12 +369,12 @@ export function renderTreeSvg(svg, items, tree = buildTree(1)) {
         const text = svgElement("text", {
             "y": round(item.size * 0.04),
             "font-size": item.size,
-            "font-weight": "bold",
+            "font-weight": treeFontWeight(),
             "text-anchor": "middle",
             "dominant-baseline": "central",
             "fill": colorFor(item, look),
         });
-        text.textContent = item.text;
+        text.textContent = showText(item.text);
         group.appendChild(text);
         viewport.appendChild(group);
         if (!words.has(item.text)) words.set(item.text, []);

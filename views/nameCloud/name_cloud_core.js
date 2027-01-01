@@ -5,6 +5,12 @@ Created By: Azure Robinson (Robinson-27225)
 // The pure parts of the Name Cloud feature: counting surnames, the shape of the tree, and the word cloud layout.
 // Nothing here touches the page, so it can be tested on its own. Sizes are in "logical pixels" on a WIDTH x HEIGHT canvas.
 
+/**
+ * The version of the app, shown under the picture and kept in step with the top of CHANGELOG.md. A new feature or choice raises the
+ * second number, a fix the third, and a change that stops older links or saved choices working the first.
+ */
+export const VERSION = "1.1.0";
+
 export const WIDTH = 1000;
 export const HEIGHT = 880;
 export const CELL = 2; // the layout grid is CELL logical pixels per cell: fine enough for the smallest names to sit close together
@@ -100,16 +106,68 @@ const SURNAME_PARTICLES = new Set(
     ).split(" ")
 );
 const isParticle = (token) => SURNAME_PARTICLES.has(token.toLowerCase().replace(/\.$/, "")) || /['\u2019]$/.test(token);
-/** Words that only join two surnames ("Garcia y Lopez", "Smith and Jones") and are not names. */
-const SURNAME_CONNECTORS = new Set(["y", "e", "i", "and", "und", "et", "&"]);
+/** Words that only join two surnames ("Garcia y Lopez", "Smith and Jones", "Liard dit Brunelle") and are not names. */
+const SURNAME_CONNECTORS = new Set(["y", "e", "i", "and", "und", "et", "&", "dit", "dite", "alias"]);
+
+/**
+ * The prefixes that can be left off a surname as the member asks (Portuguese "da Silva" is Silva): the linking words, not the ones
+ * that are part of the name in speech, so O', Mc, Mac, St, San, Fitz, ap and ben are not among them.
+ */
+const DROPPABLE_PARTICLES = new Set(
+    (
+        "van von vom der den de del della delle dei degli di da das do dos du des la las le les lo los el al ten ter te op zu zur zum " +
+        "af av aan bij het in"
+    ).split(" ")
+);
+const isDroppable = (token) =>
+    DROPPABLE_PARTICLES.has(token.toLowerCase().replace(/\.$/, "")) || /^(d|l|dell|dall)['\u2019]$/i.test(token);
+/**
+ * A name with a prefix written onto it with no space, as in dellaVadera, diMartino, DiCaprio or D'Angelo, without the prefix: the
+ * capital letter after it marks where the name starts. A name with no such capital (Delgado, Dean, Alba) is left as it is.
+ */
+function withoutGluedPrefix(token) {
+    const apostrophe = token.match(/^(?:d|l|dell|dall)['\u2019]/i);
+    if (apostrophe) return token.slice(apostrophe[0].length);
+    const prefix = token.match(
+        /^(?:della|dello|delle|degli|dei|del|dal|dalla|dell|di|de|da|do|du|van|von|der|den|la|le|el|al)/i
+    );
+    if (!prefix || token.length === prefix[0].length) return token;
+    const next = token[prefix[0].length];
+    return next === next.toUpperCase() && next !== next.toLowerCase() ? token.slice(prefix[0].length) : token;
+}
+
+/** The choices for splitting surnames: what to do with two surnames in a field, and with prefixes. */
+export const DEFAULT_NAME_OPTIONS = Object.freeze({ two: "both", prefixes: "keep" });
 
 /**
  * The separate surnames in a surname field, in capitals. A field can hold two surnames, with a space ("Blanco Chavez") or a hyphen
- * ("Diego-Smith"), and each is counted on its own. A prefix is not a surname: it stays with the name after it, so "O'Brien",
- * "van der Berg", "de la Cruz", "Mc Kay" and "St John" are each one surname, and so is "Smith van der Berg" with Smith: it is SMITH and
- * VAN DER BERG. Initials, values that stand for nobody ("Unknown") and a surname that appears twice are left out or listed once.
+ * ("Diego-Smith"), and by default each is counted on its own. A prefix is not a surname: it stays with the name after it, so
+ * "O'Brien", "van der Berg", "de la Cruz", "Mc Kay" and "St John" are each one surname, and "Smith van der Berg" is SMITH and VAN
+ * DER BERG. "dit" ("Liard dit Brunelle") and "y", "and" and "und" only join two surnames. Initials, values that stand for nobody
+ * ("Unknown") and a surname that appears twice are left out or listed once.
+ *
+ * options.two: "both" counts every surname in the field, "first" only the first ("Lubrano dellaVadera" is LUBRANO), and "together"
+ * counts the whole field as one surname ("Powys-Lybbe").
+ * options.prefixes: "keep" keeps a prefix with its name, and "drop" leaves off the linking words (van, de, da, di and the like, also
+ * as written on in diMartino or D'Angelo), so "da Silva" is SILVA. O', Mc, Mac, St and the like are always kept.
  */
-export function splitSurnames(field) {
+export function splitSurnames(field, options = DEFAULT_NAME_OPTIONS) {
+    const two = options.two || "both";
+    const dropping = options.prefixes === "drop";
+    const finish = (name) => {
+        const clean = name.replace(EDGE_PUNCTUATION, "");
+        if (clean.length < 2 || !/\p{L}/u.test(clean) || NOT_A_SURNAME.test(name) || NOT_A_SURNAME.test(clean))
+            return "";
+        return clean.toLocaleUpperCase();
+    };
+    if (two === "together") {
+        const whole = finish(
+            String(field || "")
+                .replace(/\s+/g, " ")
+                .trim()
+        );
+        return whole ? [whole] : [];
+    }
     const parts = String(field || "")
         .trim()
         .split(/([\s,;/\-\u2010-\u2015]+)/); // names and what separates them, alternately
@@ -121,30 +179,45 @@ export function splitSurnames(field) {
     const names = [];
     for (let i = 0; i < tokens.length; i++) {
         if (SURNAME_CONNECTORS.has(tokens[i].text.toLowerCase())) continue;
-        let name = tokens[i].text;
         // a prefix takes the name after it (and, if that is a prefix too, the one after that)
+        const group = [tokens[i]];
         while (isParticle(tokens[i].text) && i + 1 < tokens.length) {
-            const next = tokens[i + 1];
-            name += /['\u2019]$/.test(tokens[i].text)
+            group.push(tokens[i + 1]);
+            i++;
+        }
+        let from = 0;
+        if (dropping) {
+            // the linking words at the front go, if something is left
+            while (from < group.length - 1 && isDroppable(group[from].text)) from++;
+        }
+        let name = group[from].text;
+        for (let g = from + 1; g < group.length; g++) {
+            const next = group[g];
+            name += /['\u2019]$/.test(group[g - 1].text)
                 ? next.text
                 : /^[\s,;/]+$/.test(next.separator)
                   ? ` ${next.text}`
                   : next.separator + next.text;
-            i++;
         }
-        const clean = name.replace(EDGE_PUNCTUATION, "");
-        if (clean.length < 2 || !/\p{L}/u.test(clean) || NOT_A_SURNAME.test(name) || NOT_A_SURNAME.test(clean))
-            continue;
-        const upper = clean.toLocaleUpperCase();
-        if (!names.includes(upper)) names.push(upper);
+        if (dropping && group.length === 1) {
+            const bare = withoutGluedPrefix(name);
+            if (bare.length >= 2) name = bare;
+        }
+        const upper = finish(name);
+        if (upper && !names.includes(upper)) names.push(upper);
     }
-    return names;
+    return two === "first" ? names.slice(0, 1) : names;
 }
 
+/** Whether the API gave only a stand-in for this person, because the profile is private (its name is "Private-123" or its surname is "Private"). */
+export const isPrivatePerson = (person) =>
+    !!person &&
+    (/^private(-\d+)?$/i.test(String(person.Name || "")) || /^private$/i.test(String(person.LastNameAtBirth || "")));
+
 /** The names a person is counted under for this kind of tree, each once: a person with two first names is in both. */
-export function namesOf(person, kind = "surname") {
+export function namesOf(person, kind = "surname", options = DEFAULT_NAME_OPTIONS) {
     if (!person) return [];
-    if (kind === "surname") return splitSurnames(person.LastNameAtBirth || person.LastNameCurrent);
+    if (kind === "surname") return splitSurnames(person.LastNameAtBirth || person.LastNameCurrent, options);
     const fields =
         kind === "first"
             ? [person.FirstName]
@@ -160,10 +233,10 @@ export function namesOf(person, kind = "surname") {
  * Group entries ({ person, bio, adopt }) by name, for surnames, first names, middle names or both given names. Returns
  * [{ text, count, entries }], most common first, ties alphabetical. A person counts once for each of their names.
  */
-export function groupNames(entries, kind = "surname") {
+export function groupNames(entries, kind = "surname", options = DEFAULT_NAME_OPTIONS) {
     const groups = new Map();
     (Array.isArray(entries) ? entries : []).forEach((entry) => {
-        namesOf(entry && entry.person, kind).forEach((text) => {
+        namesOf(entry && entry.person, kind, options).forEach((text) => {
             if (!groups.has(text)) groups.set(text, []);
             groups.get(text).push(entry);
         });
@@ -199,6 +272,26 @@ export const SCOPES = [
         unit: "generation",
         units: "generations",
         min: 2,
+        max: 12,
+        start: 8,
+    },
+    {
+        id: "descendants",
+        name: "Descendants",
+        hint: "children, grandchildren and so on, forward through the generations",
+        unit: "generation",
+        units: "generations",
+        min: 1,
+        max: 10,
+        start: 4,
+    },
+    {
+        id: "parents",
+        name: "A child of two parents",
+        hint: "for a child with no profile of their own: this profile is one parent, and you give the other parent's WikiTree ID",
+        unit: "generation",
+        units: "generations",
+        min: 1,
         max: 12,
         start: 8,
     },
@@ -292,15 +385,17 @@ const isNonBiological = (person, field) =>
 /**
  * The links from a person up to their parents: [{ id, adoptive }]. The parent shown on the profile is an adoptive (or
  * step or foster) parent when it is marked non-biological, and then BioFather / BioMother, when present, name the birth
- * parent as well. A shown parent that is not marked non-biological is the birth parent.
+ * parent as well. A shown parent that is not marked non-biological is the birth parent. With `only` set to "father" or "mother",
+ * only that parent's links (the shown one and the birth one) are given.
  */
-export function parentEdges(person) {
+export function parentEdges(person, only = "") {
     if (!person) return [];
     const edges = [];
     [
-        ["Father", "BioFather"],
-        ["Mother", "BioMother"],
-    ].forEach(([shownField, bioField]) => {
+        ["father", "Father", "BioFather"],
+        ["mother", "Mother", "BioMother"],
+    ].forEach(([role, shownField, bioField]) => {
+        if (only && only !== role) return; // only the father's side, or only the mother's
         const shown = realId(person[shownField]);
         const bio = realId(person[bioField]);
         const shownIsAdoptive = isNonBiological(person, shownField);
@@ -415,6 +510,66 @@ export function entriesFromReach(reach, byId) {
         if (person) entries.push({ person, bio: mark.bio, adopt: mark.adopt });
     });
     return entries;
+}
+
+/**
+ * Everyone who comes from the root, down through `generations` generations, from a list of profiles that already holds them
+ * all (the API's descendants answer). A child is linked to each parent they name; the link is an adoptive one when that parent
+ * is marked non-biological for them. Searched with reachFrom, so a child adopted by the root, or by a descendant, is marked as
+ * adoptive family. Returns Map id -> { bio, adopt }.
+ */
+export function reachDescendants(people, rootId, generations) {
+    const children = new Map(); // parent id -> [{ id: child id, adoptive }]
+    people.forEach((person) => {
+        const id = idOf(person);
+        if (!id) return;
+        parentEdges(person).forEach((edge) => {
+            if (!children.has(edge.id)) children.set(edge.id, []);
+            children.get(edge.id).push({ id, adoptive: edge.adoptive });
+        });
+    });
+    return reachFrom(rootId, generations, (id) => children.get(id) || []);
+}
+
+/**
+ * One WikiTree ID (or profile number) from what a member typed or pasted: "Smith-123", "smith-123 ", "Van der Berg-4",
+ * or a whole address such as https://www.wikitree.com/wiki/Smith-123?x=1. Returns "" when it is not one.
+ */
+export function parseWikiTreeId(text) {
+    let value = String(text ?? "").trim();
+    const inAddress = value.match(/\/wiki\/([^/?#\s]+)/i);
+    if (inAddress) {
+        try {
+            value = decodeURIComponent(inAddress[1]);
+        } catch (e) {
+            value = inAddress[1];
+        }
+    }
+    value = value.replace(/\s+/g, "_");
+    // the first letter is capital in a WikiTree ID; the number after the hyphen is what makes it one
+    return /^[^\s/?#]+-\d+$/.test(value) || /^\d+$/.test(value)
+        ? value.replace(/^./, (c) => c.toLocaleUpperCase())
+        : "";
+}
+
+/**
+ * Put several lists of entries ({ person, bio, adopt }) together as one, once for each person: someone who is in more than one
+ * list (a common ancestor of two parents) is marked with every kind of connection any of the lists gave.
+ */
+export function mergeEntries(lists) {
+    const merged = new Map();
+    lists.forEach((list) =>
+        (list || []).forEach((entry) => {
+            const id = idOf(entry.person);
+            const have = id && merged.get(id);
+            if (have) {
+                have.bio = have.bio || entry.bio;
+                have.adopt = have.adopt || entry.adopt;
+            } else if (id) merged.set(id, { person: entry.person, bio: !!entry.bio, adopt: !!entry.adopt });
+            else merged.set(Symbol("stand-in"), { person: entry.person, bio: !!entry.bio, adopt: !!entry.adopt });
+        })
+    );
+    return [...merged.values()];
 }
 
 /** The entries to show for the Biological and Adoptive tick boxes. */
@@ -935,13 +1090,13 @@ export function buildMasks(tree = buildTree(DEFAULT_TREE_SEED)) {
 // ---------------------------------------------------------------------------------------------
 
 /** The banner's size when saved at full size, in pixels. WikiTree has no set size; this is wide enough not to repeat on most screens. */
-export const BANNER_PIXELS = { width: 2560, height: 400 };
+export const BANNER_PIXELS = { width: 2560, height: 300 };
 /** The banner's frame in logical pixels: as wide as the tree's, and as tall as the banner's shape. */
 export const BANNER_FRAME = {
     x: 0,
     y: 0,
     w: WIDTH,
-    h: (WIDTH * BANNER_PIXELS.height) / BANNER_PIXELS.width, // 156.25: the same shape as 2560 x 400
+    h: (WIDTH * BANNER_PIXELS.height) / BANNER_PIXELS.width, // 117.1875: the same shape as 2560 x 300
 };
 /** The largest and smallest the words are in the banner, in logical pixels (the tree's are bigger, as it is much taller). */
 export const BANNER_FONTS = { maxFont: 40, minFont: 12 };
@@ -955,16 +1110,68 @@ export const frameOf = (shape) => (shape && shape.bounds) || { x: 0, y: 0, w: WI
  * The banner's shape: every cell of its frame is for words, with no trunk. `background` is the colour behind the words;
  * `wordColor` is one colour for every word, or "" for the greens of the oak's canopy.
  */
-export function buildBannerShape({ background = DEFAULT_BANNER_BACKGROUND, wordColor = "" } = {}) {
+export function buildBannerShape({ background = DEFAULT_BANNER_BACKGROUND, wordColor = "", clear = null } = {}) {
     const cols = Math.ceil(BANNER_FRAME.w / CELL);
     const rows = Math.ceil(BANNER_FRAME.h / CELL);
+    const crown = new Uint8Array(cols * rows).fill(1);
+    if (clear) {
+        // nothing in the box that the profile's header covers
+        for (let row = Math.floor(clear.top / CELL); row < Math.ceil(clear.bottom / CELL) && row < rows; row++)
+            for (let col = Math.floor(clear.left / CELL); col < Math.ceil(clear.right / CELL) && col < cols; col++)
+                if (row >= 0 && col >= 0) crown[row * cols + col] = 0;
+        // and nothing beyond the right edge of the screen, where the picture is cropped and the names would not be seen
+        for (let row = 0; row < rows; row++)
+            for (let col = Math.ceil(clear.visible / CELL); col < cols; col++) crown[row * cols + col] = 0;
+    }
     return {
         kind: "banner",
         look: "outlined", // the canopy's own dark greens
         bounds: BANNER_FRAME,
-        masks: { cols, rows, crown: new Uint8Array(cols * rows).fill(1), trunk: new Uint8Array(cols * rows) },
+        masks: { cols, rows, crown, trunk: new Uint8Array(cols * rows) },
         background,
         wordColor,
+        clear,
+    };
+}
+
+/** Screen widths (in pixels) to keep the banner's middle clear for. */
+export const BANNER_SCREENS = [1280, 1366, 1440, 1536, 1920, 2560];
+export const DEFAULT_BANNER_SCREEN = 1920;
+
+/**
+ * Where the header of a profile page covers a background image, from WikiTree's own style sheet and a profile page that has one. The
+ * image is laid from the top left of the page at its own size. The header is a white card (with a 3 pixel border) in a section with 60
+ * pixels of the image above and below it, and about 148 pixels tall: so it covers from 60 down to about 208 pixels. The card is centred
+ * in a column whose width depends on the screen (it is Bootstrap's container less 16 pixels): 1,304 pixels on a screen 1,400 or more
+ * wide, 1,124 from 1,200, 944 from 992, 704 from 768. A few pixels of room are kept each side for the border.
+ */
+export const PROFILE_HEADER = { top: 54, bottom: 216, room: 8 };
+export const profileCardWidth = (screenWidth) =>
+    screenWidth >= 1400
+        ? 1304
+        : screenWidth >= 1200
+          ? 1124
+          : screenWidth >= 992
+            ? 944
+            : screenWidth >= 768
+              ? 704
+              : Math.max(200, screenWidth - 32);
+
+/**
+ * The box to keep clear in the banner, as { left, right, top, bottom, visible } in the frame's units, so that no name is hidden under the
+ * header of a profile page seen on a screen `screenWidth` pixels wide. The names go in the strip above it, the strip below it, and the
+ * parts of the band to either side of it, and only as far right as the screen is wide (`visible`), as the rest of the picture is cropped.
+ */
+export function bannerClearZone(screenWidth = DEFAULT_BANNER_SCREEN) {
+    const perUnit = BANNER_PIXELS.width / BANNER_FRAME.w; // image pixels to one unit of the frame
+    const card = profileCardWidth(screenWidth);
+    return {
+        left: Math.max(0, (screenWidth - card) / 2 - PROFILE_HEADER.room) / perUnit,
+        right: Math.min(BANNER_PIXELS.width, (screenWidth + card) / 2 + PROFILE_HEADER.room) / perUnit,
+        top: PROFILE_HEADER.top / perUnit,
+        bottom: PROFILE_HEADER.bottom / perUnit,
+        // the picture is cropped at the right edge of the screen, so nothing to the right of that is seen
+        visible: Math.min(BANNER_PIXELS.width, screenWidth) / perUnit,
     };
 }
 
@@ -1419,6 +1626,60 @@ export const COLORS = {
     trunkWords: ["#7a4510", "#8b5a1c", "#6b3a0c", "#9a6a2a", "#5d3309"],
 };
 
+/**
+ * The colours to choose from for the leaves and the words in them. Each moves the greens over to a range of hues (range: [from, to], in
+ * degrees: each clump of leaves, and each of the word colours, gets a hue from along it, so autumn runs from red through orange to gold)
+ * and makes them more or less vivid (sat, as a share: 0 is grey). The usual greens have no range. Words are kept at least minLight (out of
+ * 100) light, since dark orange and gold look brown. The trunk stays brown unless trunkSat is given (grey: 0).
+ */
+export const PALETTES = [
+    { id: "spring", name: "Spring greens (the usual)", range: null, sat: 1 },
+    { id: "autumn", name: "Autumn: red, orange and gold", range: [4, 46], sat: 1.45, minLight: 38 },
+    { id: "gold", name: "Gold", range: [38, 56], sat: 1.4, minLight: 38 },
+    { id: "blossom", name: "Blossom: pinks and reds", range: [318, 352], sat: 1.15, minLight: 36 },
+    { id: "blue", name: "Blue", range: [196, 232], sat: 1.1, minLight: 0 },
+    { id: "grey", name: "Greys", range: null, sat: 0, trunkSat: 0 },
+];
+export const paletteById = (id) => PALETTES.find((p) => p.id === id) || PALETTES[0];
+let palette = PALETTES[0];
+const BASE_COLORS = JSON.parse(JSON.stringify(COLORS));
+/** The hue `along` (0 to 1) the way through the palette's range, or the green's own hue for the usual greens. */
+const paletteHueAt = (along, usual) =>
+    palette.range ? palette.range[0] + clamp(along, 0, 1) * (palette.range[1] - palette.range[0]) : usual;
+/** A clump of leaves has a hue from 100 to 140 degrees, and takes the place along the range that is its place in that. */
+const paletteHue = (hue) => paletteHueAt((hue - 100) / 40, hue);
+
+/** Choose the colours for the leaves and words (the oak, the flat and outlined looks, and the banner's canopy words). */
+export function setPalette(id) {
+    palette = paletteById(id);
+    const turn = (hex, along, { words = false } = {}) => {
+        const [h, s, l] = hexToHsl(hex);
+        const light = words ? Math.max(l, palette.minLight || 0) : l;
+        return hslToHex(paletteHueAt(along, h), clamp(s * palette.sat, 0, 100), light);
+    };
+    const trunk = (hex) => {
+        if (palette.trunkSat === undefined) return hex;
+        const [h, s, l] = hexToHsl(hex);
+        return hslToHex(h, clamp(s * palette.trunkSat, 0, 100), l);
+    };
+    Object.keys(BASE_COLORS).forEach((key) => {
+        const base = BASE_COLORS[key];
+        if (!palette.range && palette.sat === 1 && palette.trunkSat === undefined) {
+            COLORS[key] = JSON.parse(JSON.stringify(base)); // the usual colours exactly as they were
+            return;
+        }
+        const isWords = /Words/.test(key);
+        if (/^(crown|outline|ground)/.test(key)) {
+            // a list of colours is spread along the range; a single colour is from the middle of it
+            COLORS[key] = Array.isArray(base)
+                ? base.map((hex, i) => turn(hex, base.length > 1 ? i / (base.length - 1) : 0.5, { words: isWords }))
+                : turn(base, 0.5);
+        } else if (/^(trunk|bark)/.test(key)) {
+            COLORS[key] = Array.isArray(base) ? base.map(trunk) : trunk(base);
+        } else COLORS[key] = base;
+    });
+}
+
 /** How strongly a picture used as the shape shows behind the words. */
 export const BACKDROP_OPACITY = 0.22;
 
@@ -1435,8 +1696,8 @@ export const INNER_BRANCH_OPACITY = 0.2;
 export function crownColors(lobe) {
     const lift = lobe.light * 6;
     return {
-        lit: hslToHex(lobe.hue, 54, 94 - lift * 0.5),
-        shade: hslToHex(lobe.hue + 6, 48, 74 - lift),
+        lit: hslToHex(paletteHue(lobe.hue), 54 * palette.sat, 94 - lift * 0.5),
+        shade: hslToHex(paletteHue(lobe.hue + 6), 48 * palette.sat, 74 - lift),
     };
 }
 
