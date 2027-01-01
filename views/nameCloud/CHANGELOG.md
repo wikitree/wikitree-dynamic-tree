@@ -3,6 +3,52 @@
 The version is shown under the picture, and is `VERSION` in `name_cloud_core.js`. A new feature or choice raises the second number, a fix
 the third, and a change that stops older links or saved choices working the first.
 
+## 1.1.2 (1 January 2027)
+
+**Privacy**
+
+- Saved pictures, copied pictures and PDFs leave out everyone who is living or has a private profile, and the note says how many. If the
+  cloud is of such a person, the title and the file name say "a family" and "family" in place of their name and WikiTree ID.
+
+**Reading from WikiTree**
+
+- The app ID sent with each WikiTree API request is now all lower case: `namecloud` (it was `nameCloud`).
+- The **Apps** login button now sends the app ID too. Without one, WikiTree could answer "Limit exceeded" in place of the login page.
+- Category and search requests to WikiTree+ now carry the same app ID (they were sent as `Profiles`).
+- The app opens with 5 generations (it was 8). When it opens, more than about 100 profiles wait for **Draw the cloud**; after that, so does
+  a reach that can be a thousand or more.
+- When WikiTree or WikiTree+ refuses or cannot finish a request, the note says so, with **Try again**. It used to draw what it had, and
+  call the rest private. A WikiTree+ block is named as one, with a link.
+- Choosing something else, or leaving the app, stops the reading that was under way. WikiTree+ is sent one search at a time.
+- Descendants and CC7 now include relatives who connect through a private person, or through a marriage WikiTree hides because someone is
+  living, and count the private people.
+- A profile that could not be read is asked for once, and counted once.
+
+**Names and labels**
+
+- The old cloud is taken away as soon as another is asked for, so it can no longer be shown, or saved, under the new one's description.
+- People from a category or a search are no longer called "Family by birth and by adoption" on their cards.
+- A category's address can be pasted with its commas and accents written as codes (`%2C`).
+- **Adopted?** with "birth parents" chosen and no IDs given no longer marks the whole family adoptive.
+- A parent's ID in the address that is not a WikiTree ID is named in the note.
+- When a father's or mother's profile is private, the note no longer says that none is recorded.
+- Surnames of one character, such as 王, are counted.
+- **Prefixes: Leave off** no longer cuts surnames typed in capitals (DEAN became AN).
+
+**Phones and controls**
+
+- On a phone the cloud is as wide as the screen whatever panels are open, and the list goes under it.
+- The cloud can be moved with a finger once it is zoomed, and pinched to zoom.
+- A picture that is slow to load no longer replaces a shape chosen after it.
+- The banner's colour choosers draw when the pointer rests, not at every colour on the way.
+- The note is above the cloud, not below it, and **Draw the cloud** and **Try again** are buttons that stand out.
+- **Copy image** asks for the clipboard in the way Safari allows.
+
+## 1.1.1 (2 December 2026)
+
+- Under the picture, after the version, a link to the author's WikiTree profile (Robinson-27225) and a **Help** link to the Name Cloud page
+  on WikiTree (https://www.wikitree.com/wiki/Space:Name_Cloud), as in the other apps.
+
 ## 1.1.0 (1 December 2026)
 
 **New reaches**

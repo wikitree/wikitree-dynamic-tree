@@ -9,7 +9,12 @@ Created By: Azure Robinson (Robinson-27225)
  * The version of the app, shown under the picture and kept in step with the top of CHANGELOG.md. A new feature or choice raises the
  * second number, a fix the third, and a change that stops older links or saved choices working the first.
  */
-export const VERSION = "1.1.0";
+export const VERSION = "1.1.2";
+
+/** The author's WikiTree ID and profile, and the app's help page on WikiTree, linked under the picture. */
+export const AUTHOR_ID = "Robinson-27225";
+export const AUTHOR_URL = `https://www.wikitree.com/wiki/${AUTHOR_ID}`;
+export const HELP_URL = "https://www.wikitree.com/wiki/Space:Name_Cloud";
 
 export const WIDTH = 1000;
 export const HEIGHT = 880;
@@ -72,6 +77,10 @@ export const NAME_KINDS = [
 
 export const kindById = (id) => NAME_KINDS.find((k) => k.id === id) || NAME_KINDS[0];
 
+/** One character that is a name by itself, as many Chinese, Korean and Japanese surnames are, and not an initial. */
+const WHOLE_NAME = /^[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]$/u;
+const tooShort = (name) => name.length < 2 && !WHOLE_NAME.test(name);
+
 /** Punctuation round a name that is not part of it: "(Ann)," or "J." */
 const EDGE_PUNCTUATION = /^[\s.,;:!?()[\]{}"'\u2018\u2019\u201c\u201d]+|[\s.,;:!?()[\]{}"'\u2018\u2019\u201c\u201d]+$/g;
 
@@ -86,7 +95,7 @@ export function splitNames(field) {
         .split(/\s+/)
         .forEach((token) => {
             const name = token.replace(EDGE_PUNCTUATION, "");
-            if (name.length < 2 || NOT_A_SURNAME.test(name)) return;
+            if (tooShort(name) || NOT_A_SURNAME.test(name)) return;
             const upper = name.toLocaleUpperCase();
             if (!names.includes(upper)) names.push(upper);
         });
@@ -128,6 +137,7 @@ const isDroppable = (token) =>
 function withoutGluedPrefix(token) {
     const apostrophe = token.match(/^(?:d|l|dell|dall)['\u2019]/i);
     if (apostrophe) return token.slice(apostrophe[0].length);
+    if (token === token.toUpperCase()) return token; // all in capitals (DEAN), so a capital marks nothing
     const prefix = token.match(
         /^(?:della|dello|delle|degli|dei|del|dal|dalla|dell|di|de|da|do|du|van|von|der|den|la|le|el|al)/i
     );
@@ -156,7 +166,7 @@ export function splitSurnames(field, options = DEFAULT_NAME_OPTIONS) {
     const dropping = options.prefixes === "drop";
     const finish = (name) => {
         const clean = name.replace(EDGE_PUNCTUATION, "");
-        if (clean.length < 2 || !/\p{L}/u.test(clean) || NOT_A_SURNAME.test(name) || NOT_A_SURNAME.test(clean))
+        if (tooShort(clean) || !/\p{L}/u.test(clean) || NOT_A_SURNAME.test(name) || NOT_A_SURNAME.test(clean))
             return "";
         return clean.toLocaleUpperCase();
     };
@@ -213,6 +223,23 @@ export function splitSurnames(field, options = DEFAULT_NAME_OPTIONS) {
 export const isPrivatePerson = (person) =>
     !!person &&
     (/^private(-\d+)?$/i.test(String(person.Name || "")) || /^private$/i.test(String(person.LastNameAtBirth || "")));
+
+/** With no word from WikiTree, someone with no death date who was born this many years ago or less may be living. */
+const MAY_BE_LIVING_YEARS = 110;
+/**
+ * Whether this person must be left out of a picture or file that can be shared: living, or with a profile that is not public. WikiTree's
+ * own IsLiving is used when it is given; otherwise anyone who may be living counts as living. (Privacy 50 is Public and 60 is Open.)
+ */
+export function isLivingOrPrivate(person, thisYear = new Date().getFullYear()) {
+    if (!person || isPrivatePerson(person)) return true;
+    const privacy = Number(person.Privacy);
+    if (privacy > 0 && privacy < 50) return true;
+    const living = person.IsLiving;
+    if (living !== undefined && living !== null && living !== "") return living === true || Number(living) === 1;
+    const born = Number(String(person.BirthDate || "").slice(0, 4));
+    const died = Number(String(person.DeathDate || "").slice(0, 4));
+    return !died && born > 0 && thisYear - born <= MAY_BE_LIVING_YEARS;
+}
 
 /** The names a person is counted under for this kind of tree, each once: a person with two first names is in both. */
 export function namesOf(person, kind = "surname", options = DEFAULT_NAME_OPTIONS) {
@@ -273,7 +300,7 @@ export const SCOPES = [
         units: "generations",
         min: 2,
         max: 12,
-        start: 8,
+        start: 5,
     },
     {
         id: "descendants",
@@ -293,7 +320,7 @@ export const SCOPES = [
         units: "generations",
         min: 1,
         max: 12,
-        start: 8,
+        start: 5,
     },
     {
         id: "cc7",
@@ -333,6 +360,20 @@ export const SCOPES = [
     },
 ];
 
+/** WikiTree asks apps to wait for a click before reading more profiles than this, and for more than one click for a thousand. */
+export const READ_FREELY = 100;
+export const READ_MANY = 1000;
+/**
+ * About the most profiles a reach can ask for. Ancestors double with each generation; for the others, whose families differ so much,
+ * it is a guess on the safe side. `parents` is how many parents were given for the child with no profile.
+ */
+export function mostProfiles(scopeId, amount, { side = "both", parents = 2 } = {}) {
+    if (scopeId === "ancestors") return side === "both" ? 2 ** (amount + 1) - 2 : 2 ** amount - 1;
+    if (scopeId === "parents") return parents * (2 ** amount - 1);
+    const guesses = scopeId === "descendants" ? [0, 30, 90, 400, 900] : scopeId === "cc7" ? [0, 30, 150, 500] : [];
+    return guesses[amount] ?? 60000;
+}
+
 export const scopeById = (id) => SCOPES.find((s) => s.id === id) || SCOPES[0];
 
 /**
@@ -341,13 +382,23 @@ export const scopeById = (id) => SCOPES.find((s) => s.id === id) || SCOPES[0];
  * Returns "" when nothing usable was given.
  */
 export function categoryQuery(text) {
-    let name = String(text ?? "")
-        .trim()
-        .replace(/^https?:\/\/[^/]*wikitree\.com\/wiki\//i, "")
+    let name = String(text ?? "").trim();
+    const address = name.match(/^https?:\/\/[^/]*wikitree\.com\/wiki\/([^?#]*)/i);
+    if (address) name = address[1];
+    if (address || /%[0-9a-f]{2}/i.test(name)) {
+        // an address has commas and accents written as codes (%2C)
+        try {
+            name = decodeURIComponent(name);
+        } catch (e) {
+            // not codes after all: use it as it is
+        }
+    }
+    name = name
         .replace(/^Category:/i, "")
         .replace(/[\u0022\u201c\u201d]/g, "")
-        .trim();
-    name = name.replace(/,\s+/g, "__").replace(/\s+/g, "_");
+        .trim()
+        .replace(/,[\s_]+/g, "__")
+        .replace(/\s+/g, "_");
     return name ? `CategoryFull=${name}` : "";
 }
 

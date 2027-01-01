@@ -391,7 +391,11 @@ export function attachZoom(svg, onChange = () => {}, frameNow = () => undefined)
     let t = IDENTITY;
     let dragged = false;
     // the drawing is replaced whenever the tree is laid out again, so the group to move is looked up each time
-    const show = () => svg.querySelector(".ncloud-viewport")?.setAttribute("transform", transformText(t));
+    const show = () => {
+        svg.querySelector(".ncloud-viewport")?.setAttribute("transform", transformText(t));
+        // until the picture is zoomed or moved, one finger on it scrolls the page, as anywhere else
+        svg.style.touchAction = t.k === 1 && !t.x && !t.y ? "pan-x pan-y" : "none";
+    };
     const apply = (next) => {
         t = next;
         show();
@@ -414,26 +418,53 @@ export function attachZoom(svg, onChange = () => {}, frameNow = () => undefined)
         { passive: false }
     );
 
-    svg.addEventListener("mousedown", (event) => {
-        if (event.button !== 0) return;
-        dragged = false;
-        let lastX = event.clientX;
-        let lastY = event.clientY;
-        const move = (e) => {
-            const scale = viewScale(svg.getBoundingClientRect(), frame());
-            if (Math.abs(e.clientX - event.clientX) + Math.abs(e.clientY - event.clientY) > 3) dragged = true;
-            if (dragged) apply(panBy(t, (e.clientX - lastX) / scale, (e.clientY - lastY) / scale));
-            lastX = e.clientX;
-            lastY = e.clientY;
+    // A mouse, a pen or a finger drags; two fingers pinch to zoom, about the point between them.
+    const down = new Map(); // the pointers now pressed: id -> { x, y }
+    let from = null; // where the first went down, to tell a drag from a click or tap
+    const middle = () => {
+        const points = [...down.values()];
+        return {
+            x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+            y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+            spread: points.length > 1 ? Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) : 0,
         };
-        const up = () => {
-            document.removeEventListener("mousemove", move);
-            document.removeEventListener("mouseup", up);
-            setTimeout(() => (dragged = false), 0); // after the click that follows the button coming up
-        };
-        document.addEventListener("mousemove", move);
-        document.addEventListener("mouseup", up);
+    };
+    const move = (event) => {
+        if (!down.has(event.pointerId)) return;
+        const before = middle();
+        down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        const now = middle();
+        if (down.size > 1 || Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) > 3) dragged = true;
+        if (!dragged) return;
+        const rect = svg.getBoundingClientRect();
+        const scale = viewScale(rect, frame());
+        let next = panBy(t, (now.x - before.x) / scale, (now.y - before.y) / scale);
+        if (before.spread && now.spread) {
+            const p = clientToView(rect, now.x, now.y, frame());
+            next = zoomAbout(next, now.spread / before.spread, p.x, p.y);
+        }
+        apply(next);
+    };
+    const up = (event) => {
+        down.delete(event.pointerId);
+        if (down.size) return;
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+        setTimeout(() => (dragged = false), 0); // after the click that follows the button coming up
+    };
+    svg.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || down.size > 1) return;
+        if (!down.size) {
+            dragged = false;
+            from = { x: event.clientX, y: event.clientY };
+            document.addEventListener("pointermove", move);
+            document.addEventListener("pointerup", up);
+            document.addEventListener("pointercancel", up); // the browser took the finger to scroll the page
+        }
+        down.set(event.pointerId, { x: event.clientX, y: event.clientY });
     });
+    show();
 
     return {
         zoomIn: () => apply(zoomAbout(t, BUTTON_FACTOR, centre().x, centre().y)),

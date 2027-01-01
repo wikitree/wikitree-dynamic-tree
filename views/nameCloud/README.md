@@ -3,7 +3,7 @@
 A word cloud of the names in a person's family, a category or a WikiTree+ search, in the shape of an oak, a heart or a picture
 of your own. The more people share a name, the bigger it is drawn. Hover a name to see how many profiles have it, click it to list them (full name, WikiTree ID, and born and died
 with places, each a link to the profile), and click a person in the list for a card. Zoom with the scroll wheel, move by
-dragging, or use the buttons. Each oak is different: its shape comes from the starting person, and **Shuffle** grows
+dragging, pinch with two fingers, or use the buttons. Each oak is different: its shape comes from the starting person, and **Shuffle** grows
 another. **Save as** gives a picture (PNG or JPG; small, medium or large, small being the default) or a PDF.
 A PDF's title and note are real text when they use Western European letters; with other alphabets they are drawn as a picture of the line.
 The names can be reached with the Tab key: a name shows its note when it has focus, Enter opens its list, and Esc closes the list.
@@ -23,9 +23,13 @@ el, al, ten, ter, op, ap, ab, ben, bin, fitz, Mc, Mac, O, St, Saint, San and a f
 DER BERG. The words "y", "and", "und" and "et" between two surnames ("Garcia y Lopez") are not names.
 
 **Reach**: **Ancestors** (parents, grandparents and so on, 2 to 12 generations), **Descendants** (children, grandchildren and so
-on, 1 to 10 generations; a very large family is read a page at a time, and the note under the picture says if it was cut short),
+on, 1 to 10 generations; a very large family is read a page at a time, and the note above the picture says if it was cut short),
 **A child of two parents**, or **CC7** (everyone connected within 1 to 10 degrees, where parents, children, siblings and spouses
 each count as one degree). The **−** and **+** buttons add or take away generations or degrees.
+
+**Big reaches wait for a click.** The app opens with 5 generations of ancestors. An address that asks for more than about 100 profiles
+waits for **Draw the cloud**, and so does any reach that can be a thousand or more when it is chosen. Choosing something else, or leaving the
+app, stops the reading. If WikiTree or WikiTree+ cannot finish, nothing is drawn: the note says what went wrong, and offers **Try again**.
 
 **A child of two parents** is for a child who has no profile of their own, such as a young niece, nephew or grandchild. Open the
 app on one parent's profile, choose this reach, type the other parent's WikiTree ID (or paste the address of their profile) and
@@ -38,7 +42,7 @@ its own.
 (type its name, such as `Mayflower Passengers`, or paste the category's address) or everyone a
 [WikiTree+](https://plus.wikitree.com/) search finds (type the search, such as `Surname=Smith Location=Ohio Born=1850..1900`,
 or paste the address of a WikiTree+ search page). Press **Draw** (or Enter). WikiTree+ gives the profiles' numbers and WikiTree
-the people, so private profiles are left out; at most 5,000 are read, and the note under the picture says when there were more.
+the people, so private profiles are left out; one search is sent at a time, and at most 5,000 are read, and the note above the picture says when there were more.
 Biological and adoptive family do not apply, so those boxes go away. The profile in the Tree Apps box is not used for these,
 but is still needed to open the app.
 
@@ -48,6 +52,17 @@ but is still needed to open the app.
 adoptive family if they can be reached by a path that includes at least one adoptive link (a path may not come back
 through the starting person). Someone who can be reached both ways counts as both, so they show whichever of the two is
 ticked. Marriages are neither, so they keep whichever kind the path already was.
+
+## Living and private people
+
+What you see in the app is what WikiTree lets you see. **Save as** and **Copy image** make something that can be passed on, so they leave out
+everyone who is living or whose profile is not public (WikiTree's `IsLiving` and `Privacy`), and the note says how many. If the cloud is of
+such a person, the PDF's title says "a family" and the file name says "family". A screenshot is not covered by this. Nothing is stored: the
+people are kept only while the page is open.
+
+In Descendants and CC7, WikiTree gives a private person as a stand-in with no name. They are counted in the note and never drawn, and the
+family is followed through them. WikiTree also hides the marriages of living people, so a relative can arrive with no
+link to the rest: they are shown whichever of Biological and Adoptive is ticked.
 
 ## The look, and your own picture
 
@@ -119,9 +134,9 @@ taller header, such as one with more lines of details, covers a little more of t
 **Logging in to the Apps.** At the right end of the controls, **Logged out** with an **Apps** button shows whether you are logged in to
 the WikiTree Apps. Click the button to log in (it takes you to WikiTree and back to this page), so that private profiles you are
 allowed to see are included. Once you are in, it says **Logged in as** your WikiTree ID. When some profiles could not be read, the
-note under the picture says how many, and, if you are logged out, to use the Apps button.
+note above the picture says how many, and, if you are logged out, to use the Apps button.
 
-**Names that did not fit.** Every name is tried again in any gap, in smaller type, before it is left out. The note under the picture
+**Names that did not fit.** Every name is tried again in any gap, in smaller type, before it is left out. The note above the picture
 says how many were left out: one to three are named in it, and for more there is a **See the list** link, which opens a list of
 them with how many profiles each has. Click one in the list to see its people.
 
@@ -133,7 +148,7 @@ The options can be given after the view, so a link opens the cloud as set:
 | -------------- | -------------------------------------------------------- | ----------- |
 | `names`        | `surname`, `first`, `middle`, `given`                    | `surname`   |
 | `scope`        | `ancestors`, `descendants`, `parents`, `cc7`, `category`, `search` | `ancestors` |
-| `generations`  | 2 to 12 (1 to 10 for descendants, 1 to 12 for parents)   | 8           |
+| `generations`  | 2 to 12 (1 to 10 for descendants, 1 to 12 for parents)   | 5 (4 for descendants)           |
 | `parent2`      | the other parent's WikiTree ID, for `scope=parents`      |             |
 | `parent3`, `parent4` | a second couple's IDs, if the child was adopted    |             |
 | `secondset`    | `adoptive` or `birth`: what the second couple are        | `adoptive`  |
@@ -188,8 +203,9 @@ the crown or trunk and clear of the others, at any angle (the first few and the 
 
 ## Tests
 
-The tests are in `tests/` at the top of this repository, and are only for development: the Tree Apps page uses nothing in
-that folder. They need Node.js.
+The tests are kept in the author's fork, in the `tests/` folder of the
+[name-cloud branch](https://github.com/robinson27225/wikitree-dynamic-tree/tree/name-cloud/tests), and are only for development: the Tree Apps
+page uses nothing in that folder. They need Node.js. In a copy of that branch:
 
 ```
 cd tests

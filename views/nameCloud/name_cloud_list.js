@@ -79,7 +79,9 @@ export function listHtml(word, shown = PAGE_SIZE) {
 export function cardHtml(entry) {
     const person = entry.person;
     const href = escapeHtml(profileHref(person));
-    const how = entry.adopt ? (entry.bio ? "Family by birth and by adoption" : "Family by adoption") : "";
+    // (people from a category or a search are not family, so nothing is said of them)
+    const how =
+        entry.adopt && !entry.unsorted ? (entry.bio ? "Family by birth and by adoption" : "Family by adoption") : "";
     return `<button type="button" class="ncloud-card-close" aria-label="Close card">&times;</button>
     ${how ? `<div class="ncloud-card-rel">${how}</div>` : ""}
     <b>${escapeHtml(fullName(person))}</b> <span class="ncloud-card-id">(${escapeHtml(person.Name || person.Id)})</span>
