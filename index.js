@@ -231,6 +231,12 @@ window.addEventListener("DOMContentLoaded", (event) => {
             needs: ["fanChartCommon", "jsPDF"],
             modules: ["views/fanChart/FanChartView.js"],
         },
+        "fanChartBirthCountry": {
+            title: "Fan Chart: Birth Country",
+            className: "BirthCountryFanChartView",
+            modules: ["views/birthCountryFanChart/BirthCountryFanChartView.js"],
+            styles: ["views/birthCountryFanChart/birthCountryFanChart.css"],
+        },
         "fandoku": {
             title: "FanDoku game",
             className: "FandokuView",
