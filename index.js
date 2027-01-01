@@ -132,6 +132,13 @@ window.addEventListener("DOMContentLoaded", (event) => {
             ],
             styles: ["views/ancestorLines/ale.css"],
         },
+        "alliedfamilies": {
+            title: "Allied Families",
+            className: "AlliedFamiliesView",
+            needs: ["d3"],
+            modules: ["views/alliedFamilies/allied_families_view.js"],
+            styles: ["views/alliedFamilies/allied_families.css"],
+        },
         "ancestorsCemeteries": {
             title: "Ancestors Cemeteries",
             className: "AncestorsCemeteriesView",
