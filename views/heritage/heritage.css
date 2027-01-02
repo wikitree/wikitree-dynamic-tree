@@ -50,6 +50,14 @@ div.heritage button[disabled] {
   margin: auto;
 }
 
+#heritageContainer #overview-heading {
+  margin: 25px auto 0;
+  text-align: center;
+}
+#heritageContainer #overview-heading:empty {
+  display: none;
+}
+
 #heritageContainer #results-container {
   margin: 25px auto;
   text-align: center;

@@ -51,6 +51,10 @@ window.HeritageView = class HeritageView extends View {
         let genNames = [];
         let GENERATIONS = 5; // default value
         let familyMembers = {};
+        // What we have already fetched from WikiTree, per direction: { id, generations, people }
+        const fetched = {};
+        let isGathering = false; // true while gatherHeritage is busy
+        let gatherAgain = false; // true if something was changed while gatherHeritage was busy
         let countryNames = new CountryNameMerger(); // so "Danmark" and "Denmark" etc. count as one country
 
         // The country part of a location, with its name standardised (see CountryNames.js)
@@ -117,6 +121,7 @@ window.HeritageView = class HeritageView extends View {
                     </thead>
                     <tbody></tbody>
                 </table>
+                <h3 id="overview-heading"></h3>
                 <div id="results-container"></div>
             </div>
             <div id="g2g">If you have suggestions for this app, please post a comment on
@@ -154,6 +159,7 @@ window.HeritageView = class HeritageView extends View {
         document.querySelector("#details").addEventListener("change", optionsEventListner);
         document.querySelector("#ancestor").addEventListener("change", optionsEventListner);
         document.querySelector("#descendant").addEventListener("change", optionsEventListner);
+        document.querySelector("#missingAsUnknown").addEventListener("change", optionsEventListner);
 
         function optionsEventListner() {
             if ($("#details").is(":checked")) {
@@ -167,15 +173,34 @@ window.HeritageView = class HeritageView extends View {
                 document.querySelector("#details_options").style.display = "none";
                 document.querySelector("#ancestors_options").style.display = "none";
             }
+            // Show the effect of the change immediately
+            gatherHeritage(person_id);
         }
 
         gatherHeritage(person_id);
 
+        // Show the heritage for the current options, fetching profiles only if we don't already have them.
+        // If this is called while a previous call is still busy, that call starts over with the new options once its
+        // profiles have arrived, so that we never fetch the same profiles twice.
         async function gatherHeritage(id) {
-            $("#getHeritageButton").prop("disabled", true);
-            Utils.showShakingTree();
+            if (isGathering) {
+                gatherAgain = true;
+                return;
+            }
+            isGathering = true;
+            try {
+                do {
+                    gatherAgain = false;
+                    await gatherAndShow(id);
+                } while (gatherAgain);
+            } finally {
+                isGathering = false;
+            }
+        }
 
-            familyMembers = {};
+        async function gatherAndShow(id) {
+            $("#getHeritageButton").prop("disabled", true);
+
             countryNames = new CountryNameMerger();
             $("#heritage-people").remove();
 
@@ -204,11 +229,13 @@ window.HeritageView = class HeritageView extends View {
 
             let results = document.getElementById("results-container");
             results.innerHTML = ""; // Clear away any previous results
+            $("#overview-heading").text("");
             let tableBody = document.querySelector("#heritage-table > tbody");
             tableBody.innerHTML = ""; // Clear away any previous results
 
             try {
                 await getFamilyMembers(id);
+                if (gatherAgain) return; // the options have changed in the meantime
 
                 if (Object.keys(familyMembers).length == 1) {
                     alert("Only one result. Have you used a private or unlisted profile?");
@@ -219,7 +246,7 @@ window.HeritageView = class HeritageView extends View {
                         findOverallHeritage(id);
                     } else {
                         fillGenNames();
-                        findCountryCountByGeneration(missingAsUnknown);
+                        await findCountryCountByGeneration(missingAsUnknown);
                     }
                 }
             } catch (error) {
@@ -231,7 +258,18 @@ window.HeritageView = class HeritageView extends View {
         }
 
         async function getFamilyMembers(id) {
-            // get ancestors / descendants of given ID with getPeople
+            // get ancestors / descendants of given ID with getPeople, unless we already have enough generations of them
+            const maxDegrees = Number(GENERATIONS);
+            const previous = fetched[direction];
+            if (previous && previous.id == id && previous.generations >= maxDegrees) {
+                familyMembers = Object.fromEntries(
+                    Object.entries(previous.people).filter(([, person]) => person.Meta.Degrees <= maxDegrees)
+                );
+                return;
+            }
+
+            Utils.showShakingTree();
+            familyMembers = {};
 
             let status,
                 resultByKey,
@@ -269,20 +307,27 @@ window.HeritageView = class HeritageView extends View {
 
                 getMore = status.startsWith("Maximum number of profiles");
             } while (getMore);
+
+            // Only remember complete results, so that the user can try again after an error
+            if (!status && Object.keys(familyMembers).length > 0) {
+                fetched[direction] = { id: id, generations: maxDegrees, people: familyMembers };
+            }
         }
 
         function findOverallHeritage(id) {
             let countries = []; // The data for the chart
 
+            // The people to process, each with their distance from the starting profile along the line we followed.
+            // We don't use Meta.Degrees for this, because someone can be an ancestor on lines of different lengths.
             let processingList = [];
             // Add starting profile to the list to be processed
-            processingList.push(id);
+            processingList.push({ id: id, generation: 0 });
 
             let index = 0;
             // Process the list
             while (index < processingList.length) {
-                let familyMember = familyMembers[processingList[index]];
-                let generation = familyMember["Meta"]["Degrees"];
+                let generation = processingList[index].generation;
+                let familyMember = familyMembers[processingList[index].id];
                 // Check father
                 checkParent(familyMember, familyMember.Father, generation);
 
@@ -297,6 +342,7 @@ window.HeritageView = class HeritageView extends View {
             let chart = generateChart(countries, colorFunction);
             let legend = getLengend(countries, colorFunction);
             let results = document.getElementById("results-container");
+            $("#overview-heading").text(`End of Line Birth Countries at Generation ${GENERATIONS}`);
             results.appendChild(legend);
             results.appendChild(chart);
 
@@ -304,15 +350,10 @@ window.HeritageView = class HeritageView extends View {
             $("#getHeritageButton").prop("disabled", false);
 
             function checkParent(familyMember, parent, generation) {
-                let birthLocation = "";
-                if (parent && generation < GENERATIONS) {
-                    familyMembers[parent];
-                    if (familyMembers[parent].hasOwnProperty("BirthLocation")) {
-                        birthLocation = familyMembers[parent]["BirthLocation"];
-                    }
-                }
-                if (birthLocation) {
-                    processingList.push(parent);
+                // Keep climbing for as long as we have a parent's profile, even if they have no birth location.
+                // The last known person on a line determines its country ("Unknown" if they have no location).
+                if (parent && generation < GENERATIONS && familyMembers[parent]) {
+                    processingList.push({ id: parent, generation: generation + 1 });
                 } else {
                     let heritageFraction = 0.5 / Math.pow(2, Number(generation));
 
