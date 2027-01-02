@@ -50,6 +50,14 @@ div.heritage button[disabled] {
   margin: auto;
 }
 
+#heritageContainer #overview-heading {
+  margin: 25px auto 0;
+  text-align: center;
+}
+#heritageContainer #overview-heading:empty {
+  display: none;
+}
+
 #heritageContainer #results-container {
   margin: 25px auto;
   text-align: center;
@@ -177,6 +185,10 @@ div.heritage select {
   display: block;
 } */
 
+#heritageContainer #overview_options {
+  display: block;
+}
+
 #heritageContainer #details_options {
   display: none;
 }
@@ -191,7 +203,26 @@ div.heritage select {
 
 /* Clicking a legend entry or a pie slice lists the people born in that country */
 #heritageContainer #legend .legend-item {
+  display: block;
+  padding: 2px 4px;
+  border-radius: 4px;
   cursor: pointer;
+}
+/* Marks a legend line that stands for several grouped countries */
+#heritageContainer #legend .legend-group {
+  margin-left: 0.5em;
+  padding: 0 0.5em;
+  border: 1px solid forestgreen;
+  border-radius: 1em;
+  font-size: 0.75em;
+  color: darkgreen;
+  white-space: nowrap;
+  vertical-align: text-bottom;
+}
+/* The legend line that another one is being dragged over, to group them */
+#heritageContainer #legend .legend-item.drop-target {
+  background: palegreen;
+  outline: 2px dashed forestgreen;
 }
 #heritageContainer #legend .legend-item:hover .legend-label {
   text-decoration: underline;
@@ -228,6 +259,15 @@ div.heritage select {
   margin: 0.2em 0;
   font-size: 0.9em;
   color: #555;
+}
+#heritage-people .group-controls {
+  margin: 0.5em 0;
+}
+#heritage-people .group-controls button {
+  margin: 0.2em 0.1em;
+}
+#heritage-people .group-controls .show-as.selected {
+  outline: 3px solid orange;
 }
 #heritage-people ol {
   margin: 0.5em 0 0;

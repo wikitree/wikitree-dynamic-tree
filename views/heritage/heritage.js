@@ -1,7 +1,8 @@
 import { Utils } from "../shared/Utils.js";
-import { CountryNameMerger } from "../shared/CountryNames.js";
+import { CountryNameMerger, countryKey } from "../shared/CountryNames.js";
 
 window.HeritageView = class HeritageView extends View {
+    static #GROUPS_KEY = "heritageCountryGroups"; // for local storage
     static #helpText = `
     <xx>[ x ]</xx>
     <h2 style="text-align: center">About Heritage Charts</h2>
@@ -11,15 +12,31 @@ window.HeritageView = class HeritageView extends View {
         be changed. Hover over any pie section to display the country name and percentage. Click a pie section or
         a legend entry to see the people born in that country.
     </p>
+    <p>
+        To group countries together, drag one legend entry onto another. Click the group to choose which country's name
+        to show for it, or to ungroup it again. Groups apply to both modes and to all generations.
+        They are remembered in this browser and used for every profile you look at.
+    </p>
     <h3>Overview Mode</h3>
     <p>
-        In overview mode, the output is a single pie chart representing the overall distribution of birth countries for
-        the selected generations of ancestors. Each slice of the chart corresponds to a country, sized by the cumulative
-        "heritage value" from that country across all generations. This provides a high-level view of the person’s heritage.
+        In overview mode, the output is a single pie chart of ancestors only. You can choose which ancestors to count.
+    </p>
+    <p>
+        <b>Last known on each line</b> shows where the person's ancestral lines lead back to. Each line is followed
+        back to the selected generation, or to the last known ancestor if it ends earlier, and only the birth country
+        of that last person is counted. Each line's share halves with every generation: a parent counts for 50%, a
+        grandparent for 25%, a great-grandparent for 12.5%, and so on. If only one parent of an ancestor is known, the
+        missing parent's half is counted under that ancestor's own birth country. If the birth location of the last
+        person on a line is not recorded, or is unavailable due to privacy, their share is shown as 'Unknown'.
+    </p>
+    <p>
+        <b>All ancestors</b> counts every known ancestor up to the selected generation once, and shows how many of them
+        were born in each country as a percentage of the total. The starting person is not counted, and neither are
+        missing ancestors. Ancestors without a recorded birth location are shown as 'Unknown'.
     </p>
     <h3>Details Mode</h3>
     <p>
-        In details mode, one pie is shown per generations. These can either be ancestors or descendants, depending on
+        In details mode, one pie is shown per generation. These can either be ancestors or descendants, depending on
         the direction. At each generation, if the birth location value is not recorded, or unavailable due to privacy,
         the country is shown as 'Unknown'.
     </p>
@@ -51,6 +68,14 @@ window.HeritageView = class HeritageView extends View {
         let genNames = [];
         let GENERATIONS = 5; // default value
         let familyMembers = {};
+        // What we have already fetched from WikiTree, per direction: { id, generations, people }
+        const fetched = {};
+        let isGathering = false; // true while gatherHeritage is busy
+        let gatherAgain = false; // true if something was changed while gatherHeritage was busy
+        // Countries the user has grouped together: { members: [country names], alias: the member to show it as, or null }
+        // They are kept in local storage and apply to every profile.
+        let groups = loadGroups();
+        let redraw = () => {}; // draws the current results again, e.g. after the groups have changed
         let countryNames = new CountryNameMerger(); // so "Danmark" and "Denmark" etc. count as one country
 
         // The country part of a location, with its name standardised (see CountryNames.js)
@@ -89,6 +114,14 @@ window.HeritageView = class HeritageView extends View {
                                     <label for="details" title="Table of details per generation">Details</label>
                                 </td>
                             </tr>
+                            <tr id="overview_options">
+                                <td>Count:
+                                    <input type="radio" id="lastOnLine" name="overviewCount" value="lastOnLine" checked="checked">
+                                    <label for="lastOnLine" title="Only the furthest known ancestor on each line, weighted by their share of the heritage">Last known on each line</label>
+                                    <input type="radio" id="allAncestors" name="overviewCount" value="allAncestors">
+                                    <label for="allAncestors" title="Every known ancestor up to the selected generation, each counted once">All ancestors</label>
+                                </td>
+                            </tr>
                             <tr id="details_options">
                                 <td>Direction:
                                     <input type="radio" id="ancestor" name="direction" value="ancestor" checked="checked">
@@ -117,6 +150,7 @@ window.HeritageView = class HeritageView extends View {
                     </thead>
                     <tbody></tbody>
                 </table>
+                <h3 id="overview-heading"></h3>
                 <div id="results-container"></div>
             </div>
             <div id="g2g">If you have suggestions for this app, please post a comment on
@@ -154,9 +188,13 @@ window.HeritageView = class HeritageView extends View {
         document.querySelector("#details").addEventListener("change", optionsEventListner);
         document.querySelector("#ancestor").addEventListener("change", optionsEventListner);
         document.querySelector("#descendant").addEventListener("change", optionsEventListner);
+        document.querySelector("#missingAsUnknown").addEventListener("change", optionsEventListner);
+        document.querySelector("#lastOnLine").addEventListener("change", optionsEventListner);
+        document.querySelector("#allAncestors").addEventListener("change", optionsEventListner);
 
         function optionsEventListner() {
             if ($("#details").is(":checked")) {
+                document.querySelector("#overview_options").style.display = "none";
                 document.querySelector("#details_options").style.display = "block";
                 if ($("#ancestor").is(":checked")) {
                     document.querySelector("#ancestors_options").style.display = "block";
@@ -164,18 +202,38 @@ window.HeritageView = class HeritageView extends View {
                     document.querySelector("#ancestors_options").style.display = "none";
                 }
             } else {
+                document.querySelector("#overview_options").style.display = "block";
                 document.querySelector("#details_options").style.display = "none";
                 document.querySelector("#ancestors_options").style.display = "none";
             }
+            // Show the effect of the change immediately
+            gatherHeritage(person_id);
         }
 
         gatherHeritage(person_id);
 
+        // Show the heritage for the current options, fetching profiles only if we don't already have them.
+        // If this is called while a previous call is still busy, that call starts over with the new options once its
+        // profiles have arrived, so that we never fetch the same profiles twice.
         async function gatherHeritage(id) {
-            $("#getHeritageButton").prop("disabled", true);
-            Utils.showShakingTree();
+            if (isGathering) {
+                gatherAgain = true;
+                return;
+            }
+            isGathering = true;
+            try {
+                do {
+                    gatherAgain = false;
+                    await gatherAndShow(id);
+                } while (gatherAgain);
+            } finally {
+                isGathering = false;
+            }
+        }
 
-            familyMembers = {};
+        async function gatherAndShow(id) {
+            $("#getHeritageButton").prop("disabled", true);
+
             countryNames = new CountryNameMerger();
             $("#heritage-people").remove();
 
@@ -198,29 +256,36 @@ window.HeritageView = class HeritageView extends View {
                     direction = "descendant";
                 }
             }
+            const countAllAncestors = $("#allAncestors").is(":checked"); // only used in overview mode
             // toggle heritage-table visibility
             let table = document.getElementById("heritage-table");
             table.hidden = outputMode == "overview";
 
-            let results = document.getElementById("results-container");
-            results.innerHTML = ""; // Clear away any previous results
-            let tableBody = document.querySelector("#heritage-table > tbody");
-            tableBody.innerHTML = ""; // Clear away any previous results
+            clearResults();
 
             try {
                 await getFamilyMembers(id);
+                if (gatherAgain) return; // the options have changed in the meantime
 
                 if (Object.keys(familyMembers).length == 1) {
                     alert("Only one result. Have you used a private or unlisted profile?");
                     Utils.hideShakingTree();
                     $("#getHeritageButton").prop("disabled", false);
                 } else {
-                    if (outputMode == "overview") {
-                        findOverallHeritage(id);
-                    } else {
-                        fillGenNames();
-                        findCountryCountByGeneration(missingAsUnknown);
-                    }
+                    redraw = async () => {
+                        clearResults();
+                        if (outputMode == "overview") {
+                            if (countAllAncestors) {
+                                countBirthCountries();
+                            } else {
+                                findOverallHeritage(id);
+                            }
+                        } else {
+                            fillGenNames();
+                            await findCountryCountByGeneration(missingAsUnknown);
+                        }
+                    };
+                    await redraw();
                 }
             } catch (error) {
                 // Don't leave the shaking tree up and the button disabled if something goes wrong.
@@ -230,8 +295,25 @@ window.HeritageView = class HeritageView extends View {
             }
         }
 
+        function clearResults() {
+            document.getElementById("results-container").innerHTML = "";
+            $("#overview-heading").text("");
+            document.querySelector("#heritage-table > tbody").innerHTML = "";
+        }
+
         async function getFamilyMembers(id) {
-            // get ancestors / descendants of given ID with getPeople
+            // get ancestors / descendants of given ID with getPeople, unless we already have enough generations of them
+            const maxDegrees = Number(GENERATIONS);
+            const previous = fetched[direction];
+            if (previous && previous.id == id && previous.generations >= maxDegrees) {
+                familyMembers = Object.fromEntries(
+                    Object.entries(previous.people).filter(([, person]) => person.Meta.Degrees <= maxDegrees)
+                );
+                return;
+            }
+
+            Utils.showShakingTree();
+            familyMembers = {};
 
             let status,
                 resultByKey,
@@ -269,20 +351,27 @@ window.HeritageView = class HeritageView extends View {
 
                 getMore = status.startsWith("Maximum number of profiles");
             } while (getMore);
+
+            // Only remember complete results, so that the user can try again after an error
+            if (!status && Object.keys(familyMembers).length > 0) {
+                fetched[direction] = { id: id, generations: maxDegrees, people: familyMembers };
+            }
         }
 
         function findOverallHeritage(id) {
             let countries = []; // The data for the chart
 
+            // The people to process, each with their distance from the starting profile along the line we followed.
+            // We don't use Meta.Degrees for this, because someone can be an ancestor on lines of different lengths.
             let processingList = [];
             // Add starting profile to the list to be processed
-            processingList.push(id);
+            processingList.push({ id: id, generation: 0 });
 
             let index = 0;
             // Process the list
             while (index < processingList.length) {
-                let familyMember = familyMembers[processingList[index]];
-                let generation = familyMember["Meta"]["Degrees"];
+                let generation = processingList[index].generation;
+                let familyMember = familyMembers[processingList[index].id];
                 // Check father
                 checkParent(familyMember, familyMember.Father, generation);
 
@@ -292,27 +381,13 @@ window.HeritageView = class HeritageView extends View {
                 index++;
             }
 
-            let colorFunction = generateColorMapFunction(countries);
-            countries.sort(sortByPercentageDesc);
-            let chart = generateChart(countries, colorFunction);
-            let legend = getLengend(countries, colorFunction);
-            let results = document.getElementById("results-container");
-            results.appendChild(legend);
-            results.appendChild(chart);
-
-            Utils.hideShakingTree();
-            $("#getHeritageButton").prop("disabled", false);
+            showOverview(countries, `End of Line Birth Countries at Generation ${GENERATIONS}`);
 
             function checkParent(familyMember, parent, generation) {
-                let birthLocation = "";
-                if (parent && generation < GENERATIONS) {
-                    familyMembers[parent];
-                    if (familyMembers[parent].hasOwnProperty("BirthLocation")) {
-                        birthLocation = familyMembers[parent]["BirthLocation"];
-                    }
-                }
-                if (birthLocation) {
-                    processingList.push(parent);
+                // Keep climbing for as long as we have a parent's profile, even if they have no birth location.
+                // The last known person on a line determines its country ("Unknown" if they have no location).
+                if (parent && generation < GENERATIONS && familyMembers[parent]) {
+                    processingList.push({ id: parent, generation: generation + 1 });
                 } else {
                     let heritageFraction = 0.5 / Math.pow(2, Number(generation));
 
@@ -342,6 +417,39 @@ window.HeritageView = class HeritageView extends View {
                     }
                 }
             }
+        }
+
+        // Overview of all ancestors: the percentage of them that were born in each country
+        function countBirthCountries() {
+            const countries = []; // The data for the chart
+            // Ignore the starting profile, as we do for the details
+            const ancestors = Object.values(familyMembers).filter((member) => member.Meta.Degrees > 0);
+            ancestors.forEach((member) => {
+                const country = countryOf(member.BirthLocation) || "Unknown";
+                let item = countries.find((element) => element.name == country);
+                if (!item) {
+                    item = { name: country, percentage: 0, people: [] };
+                    countries.push(item);
+                }
+                item.people.push({ member });
+            });
+            countries.forEach((item) => {
+                item.percentage = item.people.length / ancestors.length;
+            });
+            showOverview(countries, `Birth Countries up to Generation ${GENERATIONS}`);
+        }
+
+        function showOverview(countryData, heading) {
+            const countries = applyGroups(countryData);
+            const colorFunction = generateColorMapFunction(countries);
+            countries.sort(sortByPercentageDesc);
+            const results = document.getElementById("results-container");
+            $("#overview-heading").text(heading);
+            results.appendChild(getLengend(countries, colorFunction));
+            results.appendChild(generateChart(countries, colorFunction));
+
+            Utils.hideShakingTree();
+            $("#getHeritageButton").prop("disabled", false);
         }
 
         function fillGenNames() {
@@ -446,6 +554,7 @@ window.HeritageView = class HeritageView extends View {
                     }
                 }
 
+                countries = applyGroups(countries);
                 let colorFunction = generateColorMapFunction(countries);
                 colorFunctions.push(colorFunction);
 
@@ -532,36 +641,147 @@ window.HeritageView = class HeritageView extends View {
             $("#getHeritageButton").prop("disabled", false);
         }
 
+        // The same country can be spelled differently from one chart to the next (see CountryNameMerger)
+        function isSameCountry(a, b) {
+            return countryKey(a) === countryKey(b);
+        }
+
+        function groupName(group) {
+            return group.alias || group.members.join("/");
+        }
+
+        // Combine the chart entries of countries that the user has grouped together
+        function applyGroups(countries) {
+            const result = [];
+            countries.forEach((item) => {
+                const group = groups.find((g) => g.members.some((member) => isSameCountry(member, item.name)));
+                if (!group) {
+                    result.push(item);
+                    return;
+                }
+                const combined = result.find((entry) => entry.group === group);
+                if (!combined) {
+                    result.push({ ...item, name: groupName(group), group: group });
+                    return;
+                }
+                // Overview entries have a percentage, and details entries a count
+                ["percentage", "count", "missing"].forEach((key) => {
+                    if (item[key] !== undefined) combined[key] = (combined[key] || 0) + item[key];
+                });
+                combined.people = combined.people.concat(item.people);
+            });
+            return result;
+        }
+
+        function loadGroups() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(HeritageView.#GROUPS_KEY)) || [];
+                return saved
+                    .filter((group) => group.members.length > 1 && group.members.every((m) => typeof m == "string"))
+                    .map(({ members, alias }) => ({ members, alias: members.includes(alias) ? alias : null }));
+            } catch (error) {
+                console.warn("Heritage Charts: could not load the saved country groups", error);
+                return [];
+            }
+        }
+
+        function saveGroups() {
+            try {
+                localStorage.setItem(HeritageView.#GROUPS_KEY, JSON.stringify(groups));
+            } catch (error) {
+                // The groups still work, but only until the page is reloaded
+                console.warn("Heritage Charts: could not save the country groups", error);
+            }
+        }
+
+        // Group two chart entries, each of which can be a country or an existing group.
+        // If the target is a group that is shown as one of its countries, it keeps that name.
+        function groupTogether(target, dragged) {
+            const membersOf = (item) => (item.group ? item.group.members : [item.name]);
+            const combined = {
+                members: [...membersOf(target), ...membersOf(dragged)],
+                alias: target.group ? target.group.alias : null,
+            };
+            groups = groups.filter((group) => group !== target.group && group !== dragged.group);
+            groups.push(combined);
+            saveGroups();
+            $("#heritage-people").remove();
+            redraw();
+        }
+
+        function ungroup(group) {
+            groups = groups.filter((g) => g !== group);
+            saveGroups();
+            $("#heritage-people").remove();
+            redraw();
+        }
+
+        let draggedItem = null; // the chart entry whose legend line is being dragged
+
+        // Let the user drag a legend line onto another one to group them
+        function makeDraggable(el, item) {
+            const canDrop = () =>
+                draggedItem &&
+                (item.group ? draggedItem.group !== item.group : !isSameCountry(draggedItem.name, item.name));
+
+            el.addEventListener("dragstart", (event) => {
+                draggedItem = item;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", item.name); // Firefox doesn't start a drag without data
+            });
+            el.addEventListener("dragend", () => {
+                draggedItem = null;
+            });
+            el.addEventListener("dragover", (event) => {
+                if (!canDrop()) return;
+                event.preventDefault(); // allow dropping here
+                event.dataTransfer.dropEffect = "move";
+                el.classList.add("drop-target");
+            });
+            el.addEventListener("dragleave", (event) => {
+                if (!el.contains(event.relatedTarget)) el.classList.remove("drop-target");
+            });
+            el.addEventListener("drop", (event) => {
+                event.preventDefault();
+                if (!canDrop()) return;
+                const dragged = draggedItem;
+                draggedItem = null;
+                groupTogether(item, dragged);
+            });
+        }
+
         function getLengend(countries, colorFunction) {
             let legendHTML = "";
             countries.forEach((item, index) => {
+                const members = item.group ? item.group.members : [];
+                const title =
+                    (item.group ? `Grouped: ${members.join(", ")}.\n` : "") +
+                    `Show the people born in ${item.name}.\nDrag onto another line to group them.`;
+                const groupTag = item.group ? `<span class='legend-group'>${members.length} grouped</span>` : "";
                 legendHTML +=
-                    `<span class='legend-item' data-index='${index}' title='Show the people born in ${escapeHtml(
-                        item.name
-                    )}'>` +
+                    `<span class='legend-item' draggable='true' data-index='${index}' title='${escapeHtml(title)}'>` +
                     "<span class='legend-bullet' style='background-color:" +
                     colorFunction(item.name) +
                     "'></span>" +
                     "&nbsp" +
                     "<span class='legend-label'>" +
-                    item.name +
+                    escapeHtml(item.name) +
                     "&nbsp" +
                     item.percentage.toLocaleString(undefined, {
                         style: "percent",
                         maximumSignificantDigits: 2,
                     }) +
                     "</span>" +
-                    "</span>" +
-                    "<br>";
+                    groupTag +
+                    "</span>";
             });
             let div = document.createElement("div");
             div.setAttribute("id", "legend");
             div.innerHTML = legendHTML;
             div.querySelectorAll(".legend-item").forEach((el) => {
-                el.addEventListener("click", () => {
-                    const item = countries[Number(el.dataset.index)];
-                    showPeople(item, colorFunction(item.name));
-                });
+                const item = countries[Number(el.dataset.index)];
+                el.addEventListener("click", () => showPeople(item, colorFunction(item.name)));
+                makeDraggable(el, item);
             });
 
             return div;
@@ -646,11 +866,25 @@ window.HeritageView = class HeritageView extends View {
                 ? `<p class="intro">Plus ${item.missing} missing from WikiTree or private.</p>`
                 : "";
             const count = people.length == 1 ? "1 person" : `${people.length} people`;
+            const group = item.group;
+            const groupControls = group
+                ? `<div class="group-controls">
+                        <button class="small button ungroup" title="Show these countries separately again">Ungroup</button>
+                        <div>Show as: ${group.members
+                            .map(
+                                (member, index) =>
+                                    `<button class="small button show-as" data-index="${index}">${escapeHtml(member)}</button>`
+                            )
+                            .join(" ")}</div>
+                    </div>`
+                : "";
             const box = $(`
                 <div id="heritage-people" class="heritage-not-printable">
                     <xx title="Close">[ x ]</xx>
                     <h3><span class="legend-bullet" style="background-color:${colour}"></span>
-                        ${escapeHtml(item.name)} <span class="share">${formatPercent(item.percentage)}</span></h3>
+                        <span class="name">${escapeHtml(item.name)}</span>
+                        <span class="share">${formatPercent(item.percentage)}</span></h3>
+                    ${groupControls}
                     <p class="count">${count}</p>
                     ${intro}
                     ${people.length ? `<ol>${rows}</ol>` : ""}
@@ -658,6 +892,30 @@ window.HeritageView = class HeritageView extends View {
                 </div>`);
             box.appendTo("#heritageContainer");
             box.find("xx").on("click", () => box.remove());
+
+            if (group) {
+                const markAlias = () =>
+                    box.find(".show-as").each((index, button) => {
+                        const isAlias = group.members[index] === group.alias;
+                        $(button)
+                            .toggleClass("selected", isAlias)
+                            .attr(
+                                "title",
+                                isAlias ? "Click again to show all the names" : "Show the group by this name"
+                            );
+                    });
+                markAlias();
+                box.find(".ungroup").on("click", () => ungroup(group));
+                box.find(".show-as").on("click", function () {
+                    const member = group.members[Number(this.dataset.index)];
+                    // Clicking the selected name again goes back to showing all the names
+                    group.alias = group.alias === member ? null : member;
+                    saveGroups();
+                    box.find("h3 .name").text(groupName(group));
+                    markAlias();
+                    redraw();
+                });
+            }
         }
 
         function generateColorMapFunction(data) {
